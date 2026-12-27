@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="coreui_action_ok">OK</string>
+    <string name="coreui_action_retry">Riprova</string>
+    <string name="coreui_action_dismiss">Chiudi</string>
+    <string name="coreui_loading_label">Caricamento</string>
+    <string name="coreui_loading_secondary_label">Attendi un momento</string>
+    <string name="coreui_loading_progress_label">Completamento al %1$d%%</string>
+    <string name="coreui_error_icon_content_description">Errore</string>
+    <string name="coreui_error_generic_title">Qualcosa è andato storto</string>
+    <string name="coreui_error_generic_fallback_message">Impossibile completare l’operazione.</string>
+    <string name="coreui_error_validation_title">Dati non validi</string>
+    <string name="coreui_error_validation_message">Controlla i dati inseriti e riprova.</string>
+    <string name="coreui_error_storage_title">Errore di archiviazione</string>
+    <string name="coreui_error_database_title">Errore del database</string>
+    <string name="coreui_error_service_title">Errore del servizio</string>
+    <string name="coreui_error_network_title">Errore di rete</string>
+    <string name="coreui_error_network_message">Controlla la connessione e riprova.</string>
+    <string name="coreui_error_unexpected_title">Errore imprevisto</string>
+    <string name="coreui_error_unknown_fallback_message">Si è verificato un problema imprevisto.</string>
+    <string name="coreui_error_unknown_title">Errore sconosciuto</string>
+    <string name="coreui_error_unknown_message">L’operazione non è riuscita per un motivo sconosciuto.</string>
+</resources>

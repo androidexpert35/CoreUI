@@ -12,8 +12,8 @@ package com.tony.coreui.presentation.navigation
  * @param popUpToInclusive when `true`, the entry matching [popUpToRoute] is also removed.
  * @param allowRepeatOnSameRoute when `true`, allows navigating to the same route as the current
  * destination. Defaults to `false` to prevent duplicate back-stack entries.
- * @param extras optional opaque payload forwarded alongside the navigation command for
- * host-specific extensions.
+ * @param extras optional opaque payload for a custom host. The standard bridge rejects commands
+ * carrying extras. Do not retain activity references or sensitive values in a queued command.
  */
 data class NavigationOptions(
     val launchSingleTop: Boolean = false,

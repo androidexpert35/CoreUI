@@ -3,13 +3,12 @@ package com.tony.coreui.presentation.components.basescreen
 /**
  * Defines how loading feedback should be rendered by [AppBaseScreen].
  *
- * [DEFAULT] replaces the main content while loading, [OVERLAY] keeps the current content visible
- * and draws a loading layer above it, and [NONE] suppresses all built-in loading UI.
+ * Input handling applies to the screen content even when the loading indicator is customized.
  */
 enum class BaseLoadingType {
-    /** Replaces the screen content with a loading indicator while loading is active. */
+    /** Modal loading blocks interaction with the underlying content until the request finishes. */
     DEFAULT,
-    /** Keeps the current content visible and draws a semi-transparent loading layer on top. */
+    /** Informational loading keeps content interactive behind a translucent indicator. */
     OVERLAY,
     /** Suppresses all built-in loading UI; the consumer handles loading presentation itself. */
     NONE

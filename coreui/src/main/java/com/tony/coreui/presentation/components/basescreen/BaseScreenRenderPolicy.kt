@@ -3,10 +3,11 @@ package com.tony.coreui.presentation.components.basescreen
 /**
  * Rendering policy for [AppBaseScreen].
  *
- * These options keep the current defaults intact while allowing hosts to relax the built-in
- * behavior when they need more control over layout continuity and system chrome ownership.
+ * System bar icons follow the screen's bar colors by default. Refreshes retain the content's
+ * composition and scroll position as long as the state still carries data.
  *
- * @param applySystemAppearance when `true`, [SystemAppearance] is applied automatically.
+ * @param applySystemAppearance when `true`, [SystemAppearance] is applied automatically. Set it to
+ * `false` when the host manages the system bars itself.
  * @param hideContentOnDefaultLoading when `true`, [BaseLoadingType.DEFAULT] replaces content while
  * loading.
  * @param keepContentVisibleOnError when `true`, the latest rendered content remains underneath
@@ -14,6 +15,6 @@ package com.tony.coreui.presentation.components.basescreen
  */
 data class BaseScreenRenderPolicy(
     val applySystemAppearance: Boolean = true,
-    val hideContentOnDefaultLoading: Boolean = true,
+    val hideContentOnDefaultLoading: Boolean = false,
     val keepContentVisibleOnError: Boolean = true
 )

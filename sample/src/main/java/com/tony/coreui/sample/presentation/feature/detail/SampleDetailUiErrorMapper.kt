@@ -46,11 +46,6 @@ class SampleDetailUiErrorMapper(
         }
     }
 
-    private fun resolveString(id: Int, vararg args: Any): String {
-        return try {
-            stringResolver.get(id, *args)
-        } catch (_: Throwable) {
-            id.toString()
-        }
-    }
+    // The sample initializes its resolver in Application.onCreate before constructing screens.
+    private fun resolveString(@androidx.annotation.StringRes id: Int): String = stringResolver.get(id)
 }

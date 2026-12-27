@@ -9,9 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -34,7 +34,7 @@ import com.tony.coreui.R
  * @param modifier [Modifier] applied to the full-screen container.
  * @param loadingText optional message shown as the primary loading label. When `null`, a default
  * localized string is used.
- * @param progress optional progress percentage in the `0..100` range.
+ * @param progress optional progress percentage, clamped to `0..100` for text and indicator.
  * @param backgroundColor background color drawn behind the loading card.
  */
 @Composable
@@ -45,25 +45,28 @@ fun LoadingScreen(
     backgroundColor: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
 ) {
     val resolvedLoadingText = loadingText ?: stringResource(R.string.coreui_loading_label)
+    val percentage = progress?.coerceIn(0, 100)
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(backgroundColor),
+            .background(backgroundColor)
+            .safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+        // A Material Card intercepts taps inside its bounds, even without an onClick.
+        // Keep this indicator passive so OVERLAY lets taps through its center as well.
+        Box(
+            modifier = Modifier
+                .shadow(10.dp, MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                if (progress == null) {
+                if (percentage == null) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(56.dp),
                         strokeWidth = 5.dp,
@@ -72,7 +75,7 @@ fun LoadingScreen(
                     )
                 } else {
                     LinearProgressIndicator(
-                        progress = { progress / 100f },
+                        progress = { percentage / 100f },
                         modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.primaryContainer
@@ -89,10 +92,10 @@ fun LoadingScreen(
                 )
 
                 Text(
-                    text = if (progress == null) {
+                    text = if (percentage == null) {
                         stringResource(R.string.coreui_loading_secondary_label)
                     } else {
-                        stringResource(R.string.coreui_loading_progress_label, progress)
+                        stringResource(R.string.coreui_loading_progress_label, percentage)
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
