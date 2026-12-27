@@ -44,8 +44,8 @@ manifest nor debug signing is applied to the release build.
 ```
 
 The harness performs five cold starts and twenty list refreshes. The refresh
-case requires the sample catalog to be visible. The tests wait for its
-accessibility nodes to disappear during modal loading and return afterwards.
+case waits for a new catalog revision on each successful reload. Its test tag
+is independent of the device language and the duration of the loading state.
 Keep the same device, OS, font scale, orientation and screen size across runs.
 Collect JSON and Perfetto traces under `benchmark/build/outputs`. Compare
 startup and frame percentiles across several runs against a pinned baseline.

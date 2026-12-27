@@ -117,7 +117,8 @@ class LibraryViewModel(
                     selectedFilter = selectedFilter,
                     previewMode = previewMode,
                     detailSection = detailSection,
-                    albums = albums.map(::toAlbumCardUiModel)
+                    albums = albums.map(::toAlbumCardUiModel),
+                    revision = (uiState.value.data?.revision ?: 0L) + 1
                 )
             }
         )

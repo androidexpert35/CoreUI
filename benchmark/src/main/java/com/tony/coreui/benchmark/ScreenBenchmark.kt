@@ -7,6 +7,7 @@ import androidx.benchmark.macro.StartupTimingMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 import org.junit.Rule
 import org.junit.Test
 
@@ -34,14 +35,17 @@ class ScreenBenchmark {
         compilationMode = CompilationMode.Full(),
         setupBlock = {
             startActivityAndWait()
-            check(device.wait(Until.hasObject(By.text("Open album lab")), 10_000))
+            check(device.wait(Until.hasObject(By.res(ready)), 10_000))
         }
     ) {
         repeat(4) {
-            device.findObject(By.text("Reload")).click()
-            // Modal loading removes the catalog from accessibility in every locale.
-            check(device.wait(Until.gone(By.text("Open album lab")), 3_000))
-            check(device.wait(Until.hasObject(By.text("Open album lab")), 10_000))
+            // A short-lived loading indicator can disappear between two UiAutomator polls.
+            val button = checkNotNull(device.findObject(By.res(ready)))
+            val revision = button.resourceName.substringAfter("reload_").toLong()
+            button.click()
+            check(device.wait(Until.hasObject(By.res("reload_${revision + 1}")), 10_000))
         }
     }
+
+    private val ready = Pattern.compile("reload_[1-9][0-9]*")
 }

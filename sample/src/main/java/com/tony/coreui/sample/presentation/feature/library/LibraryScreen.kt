@@ -21,6 +21,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +64,7 @@ internal fun LibraryScreen(
     val detailSection = uiState.data?.detailSection ?: DetailSection.OVERVIEW
 
     Scaffold(
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -71,7 +75,10 @@ internal fun LibraryScreen(
                     )
                 },
                 actions = {
-                    TextButton(onClick = { viewModel.onEvent(LibraryEvent.ReloadRequested) }) {
+                    TextButton(
+                        modifier = Modifier.testTag("reload_${uiState.data?.revision ?: 0}"),
+                        onClick = { viewModel.onEvent(LibraryEvent.ReloadRequested) }
+                    ) {
                         Text(text = stringResource(R.string.sample_library_action_reload))
                     }
                 }
