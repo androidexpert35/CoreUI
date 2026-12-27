@@ -59,6 +59,7 @@ jobs:
   device:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         api: [29, 36]
     steps:
@@ -78,6 +79,14 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash gradlew :coreui:connectedDebugAndroidTest :sample:connectedDebugAndroidTest
+      - name: Save device test failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-test-results-${{ matrix.api }}
+          path: |
+            coreui/build/outputs/androidTest-results/
+            sample/build/outputs/androidTest-results/
 
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
