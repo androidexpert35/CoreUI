@@ -11,10 +11,10 @@ import org.junit.Test
 class BaseScreenStateResolverTest {
 
     @Test
-    fun defaultLoadingHidesContentWhileShowingLoadingLayer() {
+    fun explicitReplacementHidesContentWhileShowingLoadingLayer() {
         val resolvedState = resolveBaseScreenState(
             uiState = UIState(status = UIStatus.LOADING, data = "ready"),
-            renderPolicy = BaseScreenRenderPolicy(),
+            renderPolicy = BaseScreenRenderPolicy(hideContentOnDefaultLoading = true),
             loadingType = BaseLoadingType.DEFAULT,
             hasEmptyContent = false,
             hasCustomErrorScreen = false
@@ -23,6 +23,22 @@ class BaseScreenStateResolverTest {
         assertTrue(resolvedState.contentState is BaseScreenContentState.Hidden)
         assertTrue(resolvedState.showLoading)
         assertEquals(BaseScreenErrorPresentation.None, resolvedState.errorPresentation)
+    }
+
+    @Test
+    fun defaultRefreshRetainsDataAndKeepsSystemAppearanceEnabled() {
+        val policy = BaseScreenRenderPolicy()
+        val resolved = resolveBaseScreenState(
+            uiState = UIState(status = UIStatus.LOADING, data = "ready"),
+            renderPolicy = policy,
+            loadingType = BaseLoadingType.DEFAULT,
+            hasEmptyContent = false,
+            hasCustomErrorScreen = false
+        )
+
+        assertTrue(policy.applySystemAppearance)
+        assertEquals(BaseScreenContentState.Data("ready"), resolved.contentState)
+        assertTrue(resolved.showLoading)
     }
 
     @Test
@@ -93,7 +109,7 @@ class BaseScreenStateResolverTest {
     }
 
     @Test
-    fun emptySlotCanRenderWhenErrorUiIsSuppressed() {
+    fun suppressedErrorsNeverInvokeTheCustomErrorSlot() {
         val resolvedState = resolveBaseScreenState(
             uiState = UIState<String>(
                 status = UIStatus.ERROR,
@@ -106,10 +122,40 @@ class BaseScreenStateResolverTest {
             renderPolicy = BaseScreenRenderPolicy(),
             loadingType = BaseLoadingType.NONE,
             hasEmptyContent = true,
-            hasCustomErrorScreen = false
+            hasCustomErrorScreen = true
         )
 
         assertEquals(BaseScreenContentState.Empty, resolvedState.contentState)
         assertEquals(BaseScreenErrorPresentation.None, resolvedState.errorPresentation)
     }
+
+    @Test
+    fun dismissedDialogReturnsToExistingDataEvenWithRetry() {
+        val resolved = dismissed(data = "ready", hasDialogRetry = true)
+        assertEquals(BaseScreenContentState.Data("ready"), resolved.contentState)
+        assertEquals(BaseScreenErrorPresentation.None, resolved.errorPresentation)
+    }
+
+    @Test
+    fun dismissedDialogWithNoDataKeepsRecoveryAvailable() {
+        val error = UIError("Failed", "Offline", retryAction = {})
+        assertEquals(BaseScreenErrorPresentation.BuiltInScreen(error), dismissed(error).errorPresentation)
+        assertTrue(dismissed(hasDialogRetry = true).errorPresentation is BaseScreenErrorPresentation.BuiltInScreen)
+        assertTrue(dismissed(emptySlot = false).errorPresentation is BaseScreenErrorPresentation.BuiltInScreen)
+        assertEquals(BaseScreenContentState.Empty, dismissed().contentState)
+    }
+
+    private fun dismissed(
+        error: UIError = UIError("Failed", "Offline"),
+        data: String? = null,
+        emptySlot: Boolean = true,
+        hasDialogRetry: Boolean = false
+    ) = resolveBaseScreenState(
+        uiState = UIState(status = UIStatus.ERROR, data = data, error = error, showErrorDialog = false),
+        renderPolicy = BaseScreenRenderPolicy(),
+        loadingType = BaseLoadingType.DEFAULT,
+        hasEmptyContent = emptySlot,
+        hasCustomErrorScreen = false,
+        hasDialogRetry = hasDialogRetry
+    )
 }

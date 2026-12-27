@@ -39,7 +39,7 @@ class RouteDefinition(
         }
     }
 
-    val navArguments: List<NamedNavArgument> = allArguments.map(RouteArgument<*>::asNamedNavArgument)
+    private val argumentsByName = allArguments.associateBy { it.name }
 
     init {
         require(baseRoute.isNotBlank()) { "RouteDefinition baseRoute cannot be blank." }
@@ -52,14 +52,20 @@ class RouteDefinition(
         }
     }
 
+    val navArguments: List<NamedNavArgument> = allArguments.map(RouteArgument<*>::asNamedNavArgument)
+
     fun createRoute(vararg values: RouteValue<*>): String = createRoute(values.toList())
 
     fun createRoute(values: Iterable<RouteValue<*>>): String {
-        val valuesByName = values.associateBy { it.argument.name }
-
-        val unknownNames = valuesByName.keys - allArguments.map { it.name }.toSet()
-        require(unknownNames.isEmpty()) {
-            "Unknown arguments for route '$baseRoute': ${unknownNames.joinToString()}."
+        val valuesByName = mutableMapOf<String, RouteValue<*>>()
+        for (value in values) {
+            val argument = value.argument
+            require(contains(argument)) {
+                "Unregistered or incompatible argument '${argument.name}' for route '$baseRoute'."
+            }
+            require(valuesByName.put(argument.name, value) == null) {
+                "Duplicate argument '${argument.name}' for route '$baseRoute'."
+            }
         }
 
         val renderedPath = buildString {
@@ -68,24 +74,24 @@ class RouteDefinition(
                 val routeValue = valuesByName[argument.name]
                     ?: error("Missing required path argument '${argument.name}' for route '$baseRoute'.")
                 append("/")
-                append(serialize(argument, routeValue.value))
+                append(routeValue.serialize())
             }
         }
 
         val queryParts = queryArguments.mapNotNull { argument ->
             val routeValue = valuesByName[argument.name]
-            val value = routeValue?.value ?: argument.defaultValue
-            when {
-                value != null -> "${argument.name}=${serialize(argument, value)}"
-                argument.nullable || argument.defaultValue != null -> null
-                else -> error("Missing required query argument '${argument.name}' for route '$baseRoute'.")
+            val encoded = routeValue?.serialize() ?: argument.serializeDefault()
+            check(encoded != null || argument.nullable) {
+                "Missing required query argument '${argument.name}' for route '$baseRoute'."
             }
+            encoded?.let { "${argument.name}=$it" }
         }
 
         return if (queryParts.isEmpty()) renderedPath else "$renderedPath?${queryParts.joinToString("&")}"
     }
 
-    fun contains(argument: RouteArgument<*>): Boolean = allArguments.any { it.name == argument.name }
+    /** Checks the full descriptor including its location, codec and default policy. */
+    fun contains(argument: RouteArgument<*>): Boolean = argumentsByName[argument.name] == argument
 
     fun <T> requireArgument(backStackEntry: NavBackStackEntry, argument: RouteArgument<T>): T {
         return getArgument(backStackEntry, argument)
@@ -102,13 +108,14 @@ class RouteDefinition(
 
     override fun toString(): String = routePattern
 
-    @Suppress("UNCHECKED_CAST")
-    private fun serialize(argument: RouteArgument<*>, value: Any?): String {
-        if (value == null) {
-            error("Argument '${argument.name}' on route '$baseRoute' cannot be null here.")
+    private fun <T> RouteValue<T>.serialize(): String? {
+        check(value != null || argument.location == RouteArgumentLocation.QUERY) {
+            "Path argument '${argument.name}' on route '$baseRoute' cannot be null."
         }
-        return (argument.valueType as RouteValueType<Any>).serialize(value)
+        return value?.let(argument.valueType::serialize)
     }
+
+    private fun <T> RouteArgument<T>.serializeDefault(): String? = defaultValue?.let(valueType::serialize)
 }
 
 fun route(

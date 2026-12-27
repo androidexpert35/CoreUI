@@ -12,8 +12,8 @@ import com.tony.coreui.presentation.navigation.graph.NavigationRootNode
 /**
  * Top-level composable that wires a [NavigationManager] to a Compose [NavHost].
  *
- * Installs a [NavigationCommandBridge] that translates [NavigationManager.navigationCommands]
- * emissions into [NavHostController] calls, then delegates graph composition to [builder].
+ * Installs a [NavigationCommandBridge] to execute pending commands on [NavHostController]
+ * and delegates graph composition to [builder].
  *
  * @param navigationManager the shared manager used to dispatch navigation commands.
  * @param root the root navigation node that defines the graph route and its start destination.

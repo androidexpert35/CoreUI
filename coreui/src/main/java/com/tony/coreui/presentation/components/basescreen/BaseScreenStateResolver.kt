@@ -62,10 +62,10 @@ internal sealed interface BaseScreenErrorPresentation {
  * Derives the three-layer render state for [AppBaseScreen] from the current [UIState].
  *
  * Error presentation is resolved in priority order:
- * 1. Caller-supplied [hasCustomErrorScreen] takes precedence over all built-in treatments.
- * 2. [UIErrorDisplayMode.FULL_SCREEN] triggers the built-in [ErrorScreen].
- * 3. [UIErrorDisplayMode.DIALOG] with [UIState.showErrorDialog] triggers the built-in dialog.
- * 4. Otherwise no error presentation is shown.
+ * 1. [UIErrorDisplayMode.NONE] always leaves presentation to the host.
+ * 2. A custom error screen replaces the built-in treatments.
+ * 3. A dismissed dialog returns to the data, or to a recovery screen when no data exists.
+ *    Without a retry action, prefer the host's empty slot if supplied.
  *
  * Content visibility is then gated by whether the loading or error state should suppress it
  * according to [renderPolicy].
@@ -76,6 +76,7 @@ internal sealed interface BaseScreenErrorPresentation {
  * @param loadingType the active loading indicator type, used to decide content hiding.
  * @param hasEmptyContent whether the caller provided an empty-state composable.
  * @param hasCustomErrorScreen whether the caller provided a custom error-screen composable.
+ * @param hasDialogRetry whether the dialog configuration supplies its own retry callback.
  * @return a [BaseScreenResolvedState] describing what each layer should render.
  */
 internal fun <T> resolveBaseScreenState(
@@ -83,26 +84,23 @@ internal fun <T> resolveBaseScreenState(
     renderPolicy: BaseScreenRenderPolicy,
     loadingType: BaseLoadingType,
     hasEmptyContent: Boolean,
-    hasCustomErrorScreen: Boolean
+    hasCustomErrorScreen: Boolean,
+    hasDialogRetry: Boolean = false
 ): BaseScreenResolvedState<T> {
     val status = uiState.status
     val data = uiState.data
     val error = uiState.error
     val isLoading = status == UIStatus.LOADING
     val isError = status == UIStatus.ERROR
-    val showBuiltInErrorScreen =
-        isError && error != null && error.displayMode == UIErrorDisplayMode.FULL_SCREEN
-    val showBuiltInErrorDialog =
-        isError &&
-            error != null &&
-            uiState.showErrorDialog &&
-            error.displayMode == UIErrorDisplayMode.DIALOG
-
     val errorPresentation = when {
-        hasCustomErrorScreen && isError && error != null ->
-            BaseScreenErrorPresentation.CustomScreen(error)
-        showBuiltInErrorScreen -> BaseScreenErrorPresentation.BuiltInScreen(error)
-        showBuiltInErrorDialog -> BaseScreenErrorPresentation.Dialog(error)
+        !isError || error == null || error.displayMode == UIErrorDisplayMode.NONE ->
+            BaseScreenErrorPresentation.None
+        hasCustomErrorScreen -> BaseScreenErrorPresentation.CustomScreen(error)
+        error.displayMode == UIErrorDisplayMode.FULL_SCREEN ->
+            BaseScreenErrorPresentation.BuiltInScreen(error)
+        uiState.showErrorDialog -> BaseScreenErrorPresentation.Dialog(error)
+        data == null && (hasDialogRetry || error.retryAction != null || !hasEmptyContent) ->
+            BaseScreenErrorPresentation.BuiltInScreen(error)
         else -> BaseScreenErrorPresentation.None
     }
 
@@ -110,18 +108,18 @@ internal fun <T> resolveBaseScreenState(
         isLoading &&
             loadingType == BaseLoadingType.DEFAULT &&
             renderPolicy.hideContentOnDefaultLoading
-    val hideContentForBuiltInError =
-        errorPresentation is BaseScreenErrorPresentation.BuiltInScreen &&
-            data != null &&
+    val hideContentForError =
+        (errorPresentation is BaseScreenErrorPresentation.BuiltInScreen ||
+            errorPresentation is BaseScreenErrorPresentation.CustomScreen) &&
             !renderPolicy.keepContentVisibleOnError
 
     val contentState = when {
-        data != null && !hideContentForDefaultLoading && !hideContentForBuiltInError ->
+        data != null && !hideContentForDefaultLoading && !hideContentForError ->
             BaseScreenContentState.Data(data)
         data == null &&
             hasEmptyContent &&
             !isLoading &&
-            (!isError || error?.displayMode == UIErrorDisplayMode.NONE) ->
+            errorPresentation == BaseScreenErrorPresentation.None ->
             BaseScreenContentState.Empty
         else -> BaseScreenContentState.Hidden
     }

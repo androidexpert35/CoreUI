@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -19,6 +21,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +64,7 @@ internal fun LibraryScreen(
     val detailSection = uiState.data?.detailSection ?: DetailSection.OVERVIEW
 
     Scaffold(
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
@@ -69,7 +75,10 @@ internal fun LibraryScreen(
                     )
                 },
                 actions = {
-                    TextButton(onClick = { viewModel.onEvent(LibraryEvent.ReloadRequested) }) {
+                    TextButton(
+                        modifier = Modifier.testTag("reload_${uiState.data?.revision ?: 0}"),
+                        onClick = { viewModel.onEvent(LibraryEvent.ReloadRequested) }
+                    ) {
                         Text(text = stringResource(R.string.sample_library_action_reload))
                     }
                 }
@@ -83,22 +92,25 @@ internal fun LibraryScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            LibraryIntroCard()
-
-            LibraryFilterSection(
-                selectedFilter = selectedFilter,
-                onFilterSelected = { viewModel.onEvent(LibraryEvent.FilterSelected(it)) }
-            )
-
-            LibraryPreviewSection(
-                previewMode = previewMode,
-                onPreviewModeSelected = { viewModel.onEvent(LibraryEvent.PreviewModeSelected(it)) }
-            )
-
-            LibraryDetailSectionSelector(
-                detailSection = detailSection,
-                onSectionSelected = { viewModel.onEvent(LibraryEvent.DetailSectionSelected(it)) }
-            )
+            // Reserve a real viewport for the catalog even at large font scales or in split screen.
+            Column(
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                LibraryIntroCard()
+                LibraryFilterSection(
+                    selectedFilter = selectedFilter,
+                    onFilterSelected = { viewModel.onEvent(LibraryEvent.FilterSelected(it)) }
+                )
+                LibraryPreviewSection(
+                    previewMode = previewMode,
+                    onPreviewModeSelected = { viewModel.onEvent(LibraryEvent.PreviewModeSelected(it)) }
+                )
+                LibraryDetailSectionSelector(
+                    detailSection = detailSection,
+                    onSectionSelected = { viewModel.onEvent(LibraryEvent.DetailSectionSelected(it)) }
+                )
+            }
 
             Box(
                 modifier = Modifier

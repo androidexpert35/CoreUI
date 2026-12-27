@@ -11,7 +11,8 @@ data class LibraryUiModel(
     val selectedFilter: DemoFilter,
     val previewMode: LibraryPreviewMode,
     val detailSection: DetailSection,
-    val albums: List<LibraryAlbumCardUiModel>
+    val albums: List<LibraryAlbumCardUiModel>,
+    val revision: Long = 0
 )
 
 /** Compact card model rendered inside the library screen's scrolling content. */

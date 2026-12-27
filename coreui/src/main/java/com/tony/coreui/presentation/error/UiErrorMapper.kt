@@ -1,10 +1,14 @@
 package com.tony.coreui.presentation.error
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import com.tony.coreui.R
 import com.tony.coreui.data.strings.CoreUiStringProvider
 import com.tony.coreui.data.strings.StringResolver
 import com.tony.coreui.domain.resource.ResourceError
 import com.tony.coreui.presentation.state.UIError
+import kotlinx.coroutines.CancellationException
+import java.util.IllegalFormatException
 
 /**
  * Strategy interface that converts domain, infrastructure, or unexpected failures into
@@ -21,98 +25,112 @@ interface UiErrorMapper {
      */
     fun mapResourceError(resource: ResourceError?, retryAction: (() -> Unit)? = null): UIError
 }
-
 /**
- * Default [UiErrorMapper] used by the library when callers do not provide a custom strategy.
- *
- * The defaults preserve the current behavior while allowing hosts to replace the mapper entirely
- * when they need richer domain-specific messaging or alternate presentation policies.
+ * Maps failures to localized copy and stable [UiErrorCode] values. Diagnostic details, including
+ * domain strings, field names and backend codes, are never copied to the screen by default.
  */
 class DefaultUiErrorMapper(
     private val stringResolver: StringResolver = CoreUiStringProvider
 ) : UiErrorMapper {
+    private var approvedValidationMessage: ((ResourceError.ValidationError) -> String?)? = null
 
-    override fun map(errorObject: Any, retryAction: (() -> Unit)?): UIError {
-        return when (errorObject) {
-            is ResourceError -> mapResourceError(errorObject, retryAction)
-            is Throwable -> UIError(
-                title = resolveString(R.string.coreui_error_unexpected_title),
-                message = errorObject.message
-                    ?: resolveString(R.string.coreui_error_unknown_fallback_message),
-                type = errorObject,
-                retryAction = retryAction
-            )
-            else -> UIError(
-                title = resolveString(R.string.coreui_error_unknown_title),
-                message = resolveString(R.string.coreui_error_unknown_message),
-                type = errorObject,
-                retryAction = retryAction
-            )
-        }
+    /**
+     * Allows a host to supply reviewed, user-facing validation text. Return null or blank for the
+     * stock message. Only return text explicitly intended for display, never server diagnostics.
+     */
+    constructor(
+        stringResolver: StringResolver = CoreUiStringProvider,
+        approvedValidationMessage: (ResourceError.ValidationError) -> String?
+    ) : this(stringResolver) {
+        this.approvedValidationMessage = approvedValidationMessage
+    }
+
+    override fun map(errorObject: Any, retryAction: (() -> Unit)?): UIError = when (errorObject) {
+        is CancellationException -> throw errorObject
+        is ResourceError -> mapResourceError(errorObject, retryAction)
+        is Throwable -> createError(UiErrorCode.UNEXPECTED, retryAction)
+        else -> createError(UiErrorCode.UNKNOWN, retryAction)
     }
 
     override fun mapResourceError(resource: ResourceError?, retryAction: (() -> Unit)?): UIError {
-        return when (resource) {
-            is ResourceError.LogicError -> UIError(
-                title = resolveString(R.string.coreui_error_generic_title),
-                message = resource.errorMessage
-                    ?: resolveString(R.string.coreui_error_generic_fallback_message),
-                type = resource,
-                retryAction = retryAction
-            )
-            is ResourceError.ValidationError -> UIError(
-                title = resolveString(R.string.coreui_error_validation_title),
-                message = resource.message,
-                type = resource,
-                retryAction = retryAction
-            )
-            is ResourceError.StorageError -> UIError(
-                title = resolveString(R.string.coreui_error_storage_title),
-                message = resource.message,
-                type = resource,
-                retryAction = retryAction
-            )
-            is ResourceError.DatabaseError -> UIError(
-                title = resolveString(R.string.coreui_error_database_title),
-                message = resource.message,
-                type = resource,
-                retryAction = retryAction
-            )
-            is ResourceError.ServiceError -> UIError(
-                title = resolveString(R.string.coreui_error_service_title),
-                message = resource.message,
-                type = resource,
-                retryAction = retryAction
-            )
-            is ResourceError.NetworkError -> UIError(
-                title = resolveString(R.string.coreui_error_network_title),
-                message = resource.message.ifBlank {
-                    resolveString(R.string.coreui_error_network_message)
-                },
-                type = resource,
-                retryAction = retryAction
-            )
-            ResourceError.UnknownError, null -> UIError(
-                title = resolveString(R.string.coreui_error_unknown_title),
-                message = resolveString(R.string.coreui_error_unknown_message),
-                type = resource,
-                retryAction = retryAction
-            )
-            else -> UIError(
-                title = resolveString(R.string.coreui_error_unknown_title),
-                message = resolveString(R.string.coreui_error_unknown_message),
-                type = resource,
-                retryAction = retryAction,
-                metadata = mapOf("resourceErrorType" to resource::class.qualifiedName)
-            )
+        val code = when (resource) {
+            is ResourceError.LogicError -> UiErrorCode.LOGIC
+            is ResourceError.ValidationError -> UiErrorCode.VALIDATION
+            is ResourceError.StorageError -> UiErrorCode.STORAGE
+            is ResourceError.DatabaseError -> UiErrorCode.DATABASE
+            is ResourceError.ServiceError -> UiErrorCode.SERVICE
+            is ResourceError.NetworkError -> UiErrorCode.NETWORK
+            else -> UiErrorCode.UNKNOWN
         }
+        val approved = if (resource is ResourceError.ValidationError) {
+            approvedValidationMessage?.invoke(resource)?.takeIf { it.isNotBlank() }
+        } else null
+        return createError(code, retryAction, approved)
     }
 
-    private fun resolveString(id: Int, vararg args: Any): String {
-        return try {
-            stringResolver.get(id, *args)
-        } catch (_: Throwable) {
-            id.toString()
-        }
+    private fun createError(
+        code: UiErrorCode,
+        retryAction: (() -> Unit)?,
+        approvedMessage: String? = null
+    ): UIError {
+        val title = stringResolver.resolveOrFallback(code.titleId, FALLBACK_TITLE)
+        val message = approvedMessage ?: stringResolver.resolveOrFallback(code.messageId)
+        return UIError(
+            title = title,
+            message = message,
+            type = code,
+            retryAction = retryAction,
+            metadata = buildMap {
+                put(TITLE, title)
+                if (approvedMessage == null) put(MESSAGE, message)
+            }
+        )
     }
+}
+
+// Compare only library-generated text so locale changes preserve host overrides and retry actions.
+private const val TITLE = "coreui.localizedTitle"
+private const val MESSAGE = "coreui.localizedMessage"
+private const val FALLBACK_TITLE = "Something went wrong"
+
+internal fun UIError.refreshStrings(resolver: StringResolver, diagnostics: UiDiagnostics): UIError {
+    val code = type as? UiErrorCode ?: return this
+    val refreshTitle = metadata[TITLE] == title
+    val refreshMessage = metadata[MESSAGE] == message
+    if (!refreshTitle && !refreshMessage) return this
+    val newTitle = if (refreshTitle) {
+        resolver.resolveOrFallback(code.titleId, FALLBACK_TITLE, diagnostics)
+    } else title
+    val newMessage = if (refreshMessage) {
+        resolver.resolveOrFallback(code.messageId, diagnostics = diagnostics)
+    } else message
+    return copy(
+        title = newTitle,
+        message = newMessage,
+        metadata = metadata.toMutableMap().apply {
+            if (refreshTitle) put(TITLE, newTitle)
+            if (refreshMessage) put(MESSAGE, newMessage)
+        }
+    )
+}
+
+internal fun StringResolver.resolveOrFallback(
+    @StringRes id: Int,
+    fallback: String = "The operation could not be completed.",
+    diagnostics: UiDiagnostics = UiDiagnostics.NONE,
+    vararg args: Any
+): String {
+    try {
+        return get(id, *args)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: IllegalStateException) {
+        if (this !== CoreUiStringProvider || CoreUiStringProvider.isInitialized()) throw failure
+    } catch (_: Resources.NotFoundException) {
+        // A host can supply resources from a different package.
+    } catch (_: IllegalFormatException) {
+        // A missing or malformed translation must not expose the format arguments.
+    }
+    diagnostics.reportSafely(UiDiagnostics.Event.STRING_UNAVAILABLE)
+    return fallback
 }
