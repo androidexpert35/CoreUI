@@ -3,8 +3,8 @@ package com.tony.coreui.presentation.components.basescreen
 /**
  * Rendering policy for [AppBaseScreen].
  *
- * These options keep the current defaults intact while allowing hosts to relax the built-in
- * behavior when they need more control over layout continuity and system chrome ownership.
+ * The host owns the window by default. Refreshes retain the content's composition and scroll
+ * position as long as the state still carries data.
  *
  * @param applySystemAppearance when `true`, [SystemAppearance] is applied automatically.
  * @param hideContentOnDefaultLoading when `true`, [BaseLoadingType.DEFAULT] replaces content while
@@ -13,7 +13,7 @@ package com.tony.coreui.presentation.components.basescreen
  * full-screen error treatments when data is available.
  */
 data class BaseScreenRenderPolicy(
-    val applySystemAppearance: Boolean = true,
-    val hideContentOnDefaultLoading: Boolean = true,
+    val applySystemAppearance: Boolean = false,
+    val hideContentOnDefaultLoading: Boolean = false,
     val keepContentVisibleOnError: Boolean = true
 )

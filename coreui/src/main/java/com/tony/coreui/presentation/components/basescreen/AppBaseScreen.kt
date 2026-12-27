@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.DialogProperties
@@ -12,12 +16,14 @@ import com.tony.coreui.presentation.state.UIError
 import com.tony.coreui.presentation.state.UIState
 import com.tony.coreui.presentation.state.UIStatus
 
+private val LocalDialogDismiss: () -> Unit = {}
+
 /**
  * Displays a reusable screen scaffold that coordinates content, loading, and error rendering.
  *
  * `AppBaseScreen` is designed as the default container for feature screens backed by a [UIState],
  * typically exposed from
- * [com.tony.coreui.presentation.viewmodel.BaseViewModel]. It applies system bar styling, renders
+ * [com.tony.coreui.presentation.viewmodel.BaseViewModel]. It optionally styles system bars, renders
  * the latest successful content when available, and overlays loading or error UI according to the
  * current state.
  *
@@ -49,11 +55,11 @@ import com.tony.coreui.presentation.state.UIStatus
  * @param emptyContent optional content shown when no renderable data is available and the state is
  * neither loading nor showing a built-in error presentation.
  * @param errorDialog optional custom dialog content used when [UIState.showErrorDialog] is `true`.
- * @param errorScreen optional custom full-screen error content shown when [uiState] is in the
- * error state and [UIError] is available.
+ * @param errorScreen optional full-screen replacement for visible errors. NONE suppresses it.
  * @param contentWithState optional render function that receives both the latest non-null
  * [UIState.data] value and the full [uiState].
- * @param onErrorDialogDismiss callback invoked when the built-in error dialog is dismissed.
+ * @param onErrorDialogDismiss updates the host's dialog flag before the selected action runs.
+ * When omitted, this composition owns dismissal until the error or visibility changes.
  * @param dialogProperties [DialogProperties] applied to the built-in error dialog.
  * @param content main render function that receives the latest non-null [UIState.data] value.
  */
@@ -73,9 +79,9 @@ fun <T> AppBaseScreen(
     errorDialog: (@Composable (UIError, () -> Unit) -> Unit)? = null,
     errorScreen: (@Composable (UIError) -> Unit)? = null,
     contentWithState: (@Composable (T, UIState<T>) -> Unit)? = null,
-    onErrorDialogDismiss: () -> Unit = {},
+    onErrorDialogDismiss: () -> Unit = LocalDialogDismiss,
     dialogProperties: DialogProperties = DialogProperties(
-        dismissOnBackPress = false,
+        dismissOnBackPress = true,
         dismissOnClickOutside = false
     ),
     content: @Composable (T) -> Unit
@@ -89,12 +95,20 @@ fun <T> AppBaseScreen(
         )
     }
 
+    // A state owner can dismiss and emit an identical new failure in one frame. Only keep
+    // local dismissal state for hosts that haven't supplied their own transition.
+    var dismissed by remember(uiState.error, uiState.status, uiState.showErrorDialog) {
+        mutableStateOf(false)
+    }
+    val localDismiss = onErrorDialogDismiss === LocalDialogDismiss
+    val screenState = if (localDismiss && dismissed) uiState.copy(showErrorDialog = false) else uiState
     val resolvedState = resolveBaseScreenState(
-        uiState = uiState,
+        uiState = screenState,
         renderPolicy = renderPolicy,
         loadingType = loadingType,
         hasEmptyContent = emptyContent != null,
-        hasCustomErrorScreen = errorScreen != null
+        hasCustomErrorScreen = errorScreen != null,
+        hasDialogRetry = errorDialogConfig.onRetry != null
     )
 
     Surface(
@@ -104,7 +118,8 @@ fun <T> AppBaseScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             BaseScreenContentLayer(
                 resolvedState = resolvedState,
-                uiState = uiState,
+                uiState = screenState,
+                modalLoading = resolvedState.showLoading && loadingType == BaseLoadingType.DEFAULT,
                 emptyContent = emptyContent,
                 contentWithState = contentWithState,
                 content = content
@@ -116,13 +131,24 @@ fun <T> AppBaseScreen(
                 loadingScreen = loadingScreen
             )
 
+            // A local retry can fail synchronously with a structurally identical error.
+            // In that case the host never emits a distinct state to reset dismissal.
+            val retry = errorDialogConfig.onRetry ?: screenState.error?.retryAction
+            val dialogConfig = if (localDismiss && retry != null && errorDialog == null) {
+                errorDialogConfig.copy(onRetry = {
+                    dismissed = false
+                    retry()
+                })
+            } else errorDialogConfig
             BaseScreenErrorLayer(
                 errorPresentation = resolvedState.errorPresentation,
-                errorDialogConfig = errorDialogConfig,
+                errorDialogConfig = dialogConfig,
                 dialogProperties = dialogProperties,
                 errorDialog = errorDialog,
                 errorScreen = errorScreen,
-                onErrorDialogDismiss = onErrorDialogDismiss
+                onErrorDialogDismiss = {
+                    if (localDismiss) dismissed = true else onErrorDialogDismiss()
+                }
             )
         }
     }

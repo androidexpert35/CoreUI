@@ -98,10 +98,11 @@ class LibraryViewModel(
     /**
      * Reloads the catalog using the current filter and preview mode.
      *
-     * This is the sample's main example of `launchUiStateUpdate` used in its default form.
+     * Replacing the list query cancels the previous read without affecting other operations.
      */
     private fun loadAlbums() {
         launchUiStateUpdate(
+            operationKey = "albums",
             retryAction = ::loadAlbums,
             dataFetchBlock = {
                 repository.getAlbums(

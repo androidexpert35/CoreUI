@@ -2,8 +2,8 @@
 
 [![Version](https://img.shields.io/badge/version-1.0.5-blue.svg)](https://github.com/androidexpert35/CoreUI/packages)
 [![API](https://img.shields.io/badge/API-29%2B-brightgreen.svg)](https://android-arsenal.com/api?level=29)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.3.20-7F52FF.svg)](https://kotlinlang.org)
-[![Compose BOM](https://img.shields.io/badge/Compose%20BOM-2026.03.01-4285F4.svg)](https://developer.android.com/jetpack/compose/bom)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg)](https://kotlinlang.org)
+[![Compose BOM](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4.svg)](https://developer.android.com/jetpack/compose/bom)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ## Build features, not presentation plumbing
@@ -116,6 +116,7 @@ class AlbumsViewModel(
 
     private fun loadAlbums() {
         launchUiStateUpdate(
+            operationKey = "albums",
             retryAction = ::loadAlbums,
             dataFetchBlock = repository::getAlbums,
             processSuccess = { AlbumsUiModel(albums = it) }
@@ -156,7 +157,9 @@ fun AlbumsScreen(viewModel: AlbumsViewModel) {
 
 ## Installation
 
-CoreUI is published through GitHub Packages.
+The installation below uses the published 1.0.5 release. This branch contains unpublished
+1.1 changes. See the [migration guide](CHANGELOG.md) for behavioral changes and
+[local verification](doc/verification.md) to try the candidate without a GitHub token.
 
 ### 1. Authenticate with GitHub Packages
 
@@ -235,7 +238,8 @@ This keeps infrastructure failures out of composables and gives the UI a single 
 
 ### Collect one-shot effects separately
 
-State is for rendering; effects are for transient actions such as snackbars:
+Effects are best effort and can be dropped while detached or under backpressure.
+Use durable application state for required actions. A snackbar can use a transient effect.
 
 ```kotlin
 LaunchedEffect(viewModel) {
@@ -319,8 +323,8 @@ CoreUI provides useful defaults but keeps its main decisions replaceable.
 
 | Option | Behavior |
 |---|---|
-| `BaseLoadingType.DEFAULT` | Replaces content with the loading surface |
-| `BaseLoadingType.OVERLAY` | Keeps content visible and displays loading above it |
+| `BaseLoadingType.DEFAULT` | Retains existing content and blocks interaction during loading |
+| `BaseLoadingType.OVERLAY` | Displays progress while keeping the content interactive |
 | `BaseLoadingType.NONE` | Lets the host render its own loading experience |
 
 `AppBaseScreen` also accepts custom `loadingScreen`, `emptyContent`, `errorDialog`, `errorScreen`,
@@ -456,13 +460,14 @@ For a deeper architecture reference, see [`doc/AGENTS.md`](doc/AGENTS.md).
 | Requirement | Version |
 |---|---|
 | Min SDK | API 29 (Android 10) |
-| Compile SDK | API 36 |
+| Compile SDK | API 37.2 |
+| Build JDK | 21 |
 | Java compatibility | 11 |
-| Kotlin | 2.3.20 |
-| Jetpack Compose BOM | 2026.03.01 |
-| Navigation Compose | 2.9.7 |
-| Lifecycle | 2.10.0 |
-| Coroutines | 1.10.2 |
+| Kotlin | 2.4.21 |
+| Jetpack Compose BOM | 2026.12.00 |
+| Navigation Compose | 2.10.2 |
+| Lifecycle | 2.11.1 |
+| Coroutines | 1.11.0 |
 
 ## License
 

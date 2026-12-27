@@ -1,5 +1,7 @@
 *.iml
 .gradle
+.kotlin/
+.serena/
 /local.properties
 /.idea/caches
 /.idea/libraries
@@ -9,6 +11,8 @@
 /.idea/assetWizardSettings.xml
 .DS_Store
 /build
+/verification/consumer/build/
+/benchmark/build/
 /captures
 .externalNativeBuild
 .cxx

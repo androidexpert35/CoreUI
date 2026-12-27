@@ -37,7 +37,7 @@ CoreUI is an **Android Jetpack Compose library** (`com.tony.coreui`) that provid
 - A **typed route definition** system with path and query arguments
 - A **resource wrapper** (`Resource<T>`) for domain results
 
-**Target SDK**: 36 · **Min SDK**: 29 · **Kotlin**: 2.3.20 · **Compose BOM**: 2026.03.01
+**Compile SDK** 37.2 · **Sample target** 37 · **Min SDK** 29 · **Kotlin** 2.4.21 · **Compose BOM** 2026.12.00
 
 **No mandatory DI framework.** Everything is constructor-injectable. Hilt/Koin are optional.
 
@@ -47,14 +47,17 @@ CoreUI is an **Android Jetpack Compose library** (`com.tony.coreui`) that provid
 
 ```
 CoreUI/
-├── app/                  # Demo application (not part of the library artifact)
+├── sample/               # Consumer showcase
+├── benchmark/            # Release-like startup and refresh measurements
+├── verification/         # Independent Maven consumer and ABI checks
 └── coreui/               # Library module → produces coreui.aar
     └── src/main/
         ├── java/com/tony/coreui/
         └── res/values/strings.xml
 ```
 
-The `:coreui` module is the **only** module agents should read or write when working on the library.
+Keep library code in `:coreui`. Verify changes to consumer-facing behavior with the
+[integration and performance checks](verification.md).
 
 ---
 
@@ -70,7 +73,7 @@ com.tony.coreui
 │
 ├── data/
 │   ├── navigation/
-│   │   └── NavigationManagerImpl.kt — SharedFlow-backed NavigationManager
+│   │   └── NavigationManagerImpl.kt — single-host navigation queue
 │   └── strings/
 │       ├── CoreUiStringProvider.kt  — global singleton StringResolver
 │       └── StringResolver.kt        — interface + AndroidStringResolver
@@ -193,9 +196,10 @@ turn each subtype into a user-facing `UIError`.
 
 ### `NavigationManagerImpl`
 
-The concrete implementation of `NavigationManager`. Internally uses:
-- `MutableSharedFlow<NavigationCommand>` for commands
-- `MutableStateFlow<String?>` for `currentRoute`
+Use one `ReliableNavigationManager` per host. The standard bridge consumes up to 32
+pending requests when resumed. Requests expire after 30 seconds. The confirmed
+`currentRoute` is a destination pattern. Custom hosts must choose either the live-only
+`navigationCommands` stream or `collectNavigationCommands`, never both.
 
 **Instantiation** (done by the host app, injected into ViewModels):
 
@@ -251,7 +255,7 @@ enum class UIStatus { IDLE, LOADING, SUCCESS, ERROR }
 data class UIError(
     val title: String,
     val message: String,
-    val type: UIErrorType,               // NETWORK, VALIDATION, SERVICE, DATABASE, STORAGE, LOGIC, GENERIC
+    val type: Any? = null,               // Default mapper uses UiErrorCode
     val retryAction: (() -> Unit)? = null,
     val displayMode: UIErrorDisplayMode = UIErrorDisplayMode.DIALOG,
     val metadata: Map<String, Any> = emptyMap()
@@ -339,7 +343,10 @@ This method:
 2. Calls `dataFetchBlock` in `viewModelScope`
 3. On `Resource.Success` → calls `processSuccess` → calls `setSuccessState`
 4. On `Resource.Error` → maps error → calls `setErrorState` (optionally updates data via `updateUiAfterError`)
-5. Always calls `invokeOnCompletion` at the end
+5. Reports success or failure once after publishing state. Cancellation and ignored
+   requests skip completion. Unkeyed calls finish but only the latest publishes.
+   The overload with `operationKey` supports cancellation of superseded reads
+   by default and `UiRequestPolicy.SINGLE_FLIGHT` for repeated submissions.
 
 **Typical usage**:
 
@@ -609,7 +616,7 @@ fun <T> AppBaseScreen(
 | Status | Error displayMode | What renders |
 |---|---|---|
 | `IDLE` / `SUCCESS` | — | `content(data)` or `emptyContent()` if data is null |
-| `LOADING` (DEFAULT) | — | `LoadingScreen` (content hidden unless `renderPolicy.hideContentOnDefaultLoading = false`) |
+| `LOADING` (DEFAULT) | — | Modal loading retains content unless `hideContentOnDefaultLoading = true` |
 | `LOADING` (OVERLAY) | — | Content + loading overlay on top |
 | `LOADING` (NONE) | — | Content only (host handles loading UI) |
 | `ERROR` | `DIALOG` | Content (if data exists) + `BaseDialog` |
@@ -620,8 +627,8 @@ fun <T> AppBaseScreen(
 
 ```kotlin
 data class BaseScreenRenderPolicy(
-    val applySystemAppearance: Boolean = true,
-    val hideContentOnDefaultLoading: Boolean = true,
+    val applySystemAppearance: Boolean = false,
+    val hideContentOnDefaultLoading: Boolean = false,
     val keepContentVisibleOnError: Boolean = true    // only relevant for FULL_SCREEN errors
 )
 ```
@@ -743,11 +750,11 @@ Maps the following input types:
 - `Throwable` → `UIError` with generic or network title/message
 - `ResourceError.NetworkError` → title from `coreui_error_network_title`, displayMode = DIALOG
 - `ResourceError.ServiceError` → title from `coreui_error_service_title`
-- `ResourceError.ValidationError` → displayMode = DIALOG, includes field info
+- `ResourceError.ValidationError` → localized safe text unless the host explicitly approves a message
 - `ResourceError.DatabaseError` / `StorageError` → storage-category error
 - `ResourceError.LogicError` → logic-category error
 - `ResourceError.UnknownError` → generic fallback
-- Any other object → `UIError` with `UIErrorType.GENERIC`
+- Any other object → localized unknown error
 
 **Custom mapper** example:
 
@@ -760,7 +767,7 @@ class AppUiErrorMapper(resolver: StringResolver) : UiErrorMapper {
             is MyDomainError.SessionExpired -> UIError(
                 title = "Session expired",
                 message = "Please log in again.",
-                type = UIErrorType.LOGIC,
+                type = "session_expired",
                 displayMode = UIErrorDisplayMode.FULL_SCREEN
             )
             else -> delegate.map(error, retryAction)
@@ -909,7 +916,7 @@ fun AppRoot(navigationManager: NavigationManager) {
 - Define routes using `RouteDefinition` and `RouteArgument`. Never build route strings by hand (string concatenation bypasses type safety and nullability).
 - Use `handleEvent()` as the **single public entry point** for all UI interactions.
 - Inject `NavigationManager` at ViewModel construction time. Never pass a `NavController` to a ViewModel.
-- Use `emitEffect()` for one-shot side effects (navigation signals, toasts). Never use `MutableStateFlow` for effects.
+- Use `emitEffect()` for disposable signals such as toasts. Required actions belong in durable state.
 
 ### DO NOT
 

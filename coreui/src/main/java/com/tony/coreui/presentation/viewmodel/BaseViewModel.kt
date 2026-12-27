@@ -1,6 +1,5 @@
 package com.tony.coreui.presentation.viewmodel
 
-import android.util.Log
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,14 +8,21 @@ import com.tony.coreui.data.strings.StringResolver
 import com.tony.coreui.domain.resource.Resource
 import com.tony.coreui.domain.resource.ResourceError
 import com.tony.coreui.presentation.error.DefaultUiErrorMapper
+import com.tony.coreui.presentation.error.UiDiagnostics
 import com.tony.coreui.presentation.error.UiErrorMapper
+import com.tony.coreui.presentation.error.refreshStrings
+import com.tony.coreui.presentation.error.reportSafely
+import com.tony.coreui.presentation.error.resolveOrFallback
 import com.tony.coreui.presentation.navigation.NavigationManager
 import com.tony.coreui.presentation.navigation.NavigationOptions
 import com.tony.coreui.presentation.state.UIError
 import com.tony.coreui.presentation.state.UIErrorDisplayMode
 import com.tony.coreui.presentation.state.UIState
 import com.tony.coreui.presentation.state.UIStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
@@ -58,10 +65,17 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
     protected open val logTag: String = this::class.java.simpleName
     protected open val logErrorMessage: String = "The ViewModel caught an error"
 
+    /** Override to receive sanitized diagnostic events. No output is produced by default. */
+    protected open val diagnostics: UiDiagnostics = UiDiagnostics.NONE
+
+    // Both registration and publication run on viewModelScope's main dispatcher. Job identity is
+    // the generation token, including when a cancelled fetch catches cancellation and returns.
+    private val requests = mutableMapOf<String?, Job>()
+    private var loadingOwner: Job? = null
+
     protected val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
-        viewModelScope.launch {
-            handleError(throwable)
-            Log.e(logTag, "$logErrorMessage in exceptionHandler", throwable)
+        if (throwable !is CancellationException) {
+            viewModelScope.launch { handleError(throwable) }
         }
     }
 
@@ -73,14 +87,20 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
      *
      * @param id string resource identifier.
      * @param args optional formatting arguments supplied to the string resource.
-     * @return localized string resolved from [id], or the numeric id when resolution fails.
+     * @return localized text or a readable fallback when resources are unavailable.
      */
-    protected open fun resolveString(@StringRes id: Int, vararg args: Any): String {
-        return try {
-            stringResolver.get(id, *args)
-        } catch (_: Throwable) {
-            id.toString()
-        }
+    protected open fun resolveString(@StringRes id: Int, vararg args: Any): String =
+        stringResolver.resolveOrFallback(id, diagnostics = diagnostics, args = args)
+
+    /**
+     * Re-resolves stock error copy after a locale change. Host text, visibility and retry actions
+     * are preserved. Call after the injected string resolver has switched to the new locale.
+     */
+    fun refreshErrorStrings() {
+        val state = _uiState.value
+        val error = state.error ?: return
+        val refreshed = error.refreshStrings(stringResolver, diagnostics)
+        _uiState.compareAndSet(state, state.copy(error = refreshed))
     }
 
     /**
@@ -99,6 +119,7 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         processUIError: ((UIError) -> UIError)? = null
     ) {
         val errorUiState = when (errorObject) {
+            is CancellationException -> throw errorObject
             is Resource.Error -> processErrorResource(errorObject.data, retryAction)
             else -> mapErrorObject(errorObject, retryAction)
         }
@@ -106,6 +127,7 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         val processedError = processUIError?.invoke(errorUiState) ?: errorUiState
 
         setErrorState(processedError, processUiAfterError)
+        diagnostics.reportSafely(UiDiagnostics.Event.REQUEST_FAILED)
     }
 
     /**
@@ -141,8 +163,16 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         error: UIError,
         processUiAfterError: ((UIError) -> UI_TYPE?)? = null
     ) {
+        val newData = try {
+            processUiAfterError?.invoke(error)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A failed host transformation could not render the error itself.
+            setErrorState(error)
+            return
+        }
         _uiState.update { currentState ->
-            val newData = processUiAfterError?.invoke(error)
             currentState.copy(
                 status = UIStatus.ERROR,
                 error = error,
@@ -155,7 +185,8 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
 
     /**
      * Executes [dataFetchBlock], updates loading/success/error state and optionally invokes
-     * [invokeOnCompletion] with the final success status.
+     * [invokeOnCompletion] with the final success status. Unkeyed calls may include writes.
+     * They run to completion, but only the latest can map and publish its result.
      *
      * @param retryAction optional retry action attached to the resulting error state.
      * @param dataFetchBlock suspend block that returns a [Resource] for the current request.
@@ -163,7 +194,8 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
      * @param updateUiAfterError optional transformer that can derive replacement UI data from the
      * resulting [UIError].
      * @param invokeOnCompletion optional callback invoked with `true` on success and `false` when
-     * the operation fails.
+     * the operation fails, on the main dispatcher. A superseded call reports its fetch outcome
+     * without updating the screen. Cancelled requests receive no callback.
      * @param skipLoading when `true`, prevents the automatic transition to [UIStatus.LOADING].
      */
     protected fun <RESOURCE> launchUiStateUpdate(
@@ -174,33 +206,115 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         invokeOnCompletion: ((success: Boolean) -> Unit)? = null,
         skipLoading: Boolean = false
     ) {
-        viewModelScope.launch(exceptionHandler) {
-            if (!skipLoading) {
-                setLoadingState()
+        runRequest(
+            null, null, retryAction, dataFetchBlock, processSuccess,
+            updateUiAfterError, invokeOnCompletion, skipLoading
+        )
+    }
+
+    /**
+     * Runs a load or submission independently of other operation keys. All keys publish to the
+     * same screen state. Use [UiRequestPolicy.SINGLE_FLIGHT] to ignore duplicate submissions.
+     *
+     * @param operationKey stable logical operation name, independent of unkeyed requests.
+     * @param policy how to handle an existing request for this key.
+     * @param retryAction attached to both returned and thrown failures.
+     * @param dataFetchBlock fetches the domain result in the ViewModel scope.
+     * @param processSuccess maps the current result to renderable data.
+     * @param updateUiAfterError derives replacement data once for a current failure.
+     * @param invokeOnCompletion called once on main after success or failure. Ignored duplicates,
+     * cancellations and superseded requests receive no callback. A callback exception produces
+     * only a diagnostic event and never changes the published result.
+     * @param skipLoading leave the current state visible while fetching.
+     */
+    protected fun <RESOURCE> launchUiStateUpdate(
+        operationKey: String,
+        policy: UiRequestPolicy = UiRequestPolicy.LATEST_WINS,
+        retryAction: (() -> Unit)? = null,
+        dataFetchBlock: suspend () -> Resource<RESOURCE>,
+        processSuccess: (RESOURCE) -> UI_TYPE,
+        updateUiAfterError: ((UIError) -> UI_TYPE?)? = null,
+        invokeOnCompletion: ((success: Boolean) -> Unit)? = null,
+        skipLoading: Boolean = false
+    ) {
+        runRequest(
+            operationKey, policy, retryAction, dataFetchBlock, processSuccess,
+            updateUiAfterError, invokeOnCompletion, skipLoading
+        )
+    }
+
+    private fun <RESOURCE> runRequest(
+        operationKey: String?,
+        policy: UiRequestPolicy?,
+        retryAction: (() -> Unit)?,
+        dataFetchBlock: suspend () -> Resource<RESOURCE>,
+        processSuccess: (RESOURCE) -> UI_TYPE,
+        updateUiAfterError: ((UIError) -> UI_TYPE?)?,
+        invokeOnCompletion: ((Boolean) -> Unit)?,
+        skipLoading: Boolean
+    ) {
+        viewModelScope.launch {
+            val previous = requests[operationKey]
+            if (previous != null && policy == UiRequestPolicy.SINGLE_FLIGHT) return@launch
+            val request = coroutineContext.job
+            requests[operationKey] = request
+            if (!skipLoading || previous != null && loadingOwner === previous) loadingOwner = request
+            if (policy == UiRequestPolicy.LATEST_WINS) previous?.cancel()
+
+            fun checkCurrent() {
+                request.ensureActive()
+                if (requests[operationKey] !== request) throw CancellationException()
             }
-            when (val resource = dataFetchBlock()) {
-                is Resource.Success -> {
-                    val newData = processSuccess(resource.data)
-                    _uiState.update {
-                        it.copy(
-                            status = UIStatus.SUCCESS,
-                            data = newData,
-                            error = null,
-                            showErrorDialog = false
-                        )
+
+            val success = try {
+                checkCurrent()
+                if (!skipLoading) setLoadingState()
+                val failure: Any? = try {
+                    when (val result = dataFetchBlock()) {
+                        is Resource.Success -> {
+                            request.ensureActive()
+                            if (requests[operationKey] === request) {
+                                val data = processSuccess(result.data)
+                                request.ensureActive()
+                                if (requests[operationKey] === request) setSuccessState(data)
+                            }
+                            null
+                        }
+                        is Resource.Error -> result
                     }
-                    invokeOnCompletion?.invoke(true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    error
                 }
-                is Resource.Error -> handleError(
-                    errorObject = resource,
-                    retryAction = retryAction,
-                    processUiAfterError = updateUiAfterError
-                )
+
+                request.ensureActive()
+                if (failure != null && requests[operationKey] === request) {
+                    checkCurrent()
+                    handleError(
+                        errorObject = failure,
+                        retryAction = retryAction,
+                        processUiAfterError = updateUiAfterError?.let { transform ->
+                            { error -> transform(error).also { checkCurrent() } }
+                        },
+                        processUIError = { error -> checkCurrent(); error }
+                    )
+                }
+                failure == null
+            } finally {
+                if (requests[operationKey] === request) requests.remove(operationKey)
+                if (loadingOwner === request) {
+                    loadingOwner = null
+                    if (_uiState.value.status == UIStatus.LOADING) setIdleState()
+                }
             }
-        }.invokeOnCompletion { throwable ->
-            if (throwable != null) {
-                Log.e(logTag, "Coroutine completed with error", throwable)
-                invokeOnCompletion?.invoke(false)
+
+            try {
+                invokeOnCompletion?.invoke(success)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                diagnostics.reportSafely(UiDiagnostics.Event.COMPLETION_FAILED)
             }
         }
     }

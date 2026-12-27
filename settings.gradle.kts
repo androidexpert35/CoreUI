@@ -25,3 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "CoreUI"
 include(":sample")
 include(":coreui")
+include(":benchmark")

@@ -1,6 +1,8 @@
 package com.tony.coreui.presentation.navigation.route
 
+import android.os.Bundle
 import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavType
 import androidx.navigation.navArgument
 
 /**
@@ -28,13 +30,42 @@ data class RouteArgument<T>(
     internal fun asNamedNavArgument(): NamedNavArgument {
         val argument = this
         return navArgument(name) {
-            type = argument.valueType.navType
+            type = argument.navigationType()
             nullable = argument.nullable
             if (argument.defaultValue != null) {
-                defaultValue = argument.defaultValue
+                defaultValue = if (argument.valueType is EnumRouteValueType<*>) {
+                    (argument.defaultValue as Enum<*>).name
+                } else {
+                    argument.defaultValue
+                }
             }
         }
     }
+
+    private fun navigationType(): NavType<*> {
+        val type = valueType.navType
+        if (!nullable || type.isNullableAllowed) return type
+        return when (valueType) {
+            RouteValueTypes.Int -> NullablePrimitiveType(NavType.IntType)
+            RouteValueTypes.Long -> NullablePrimitiveType(NavType.LongType)
+            RouteValueTypes.Boolean -> NullablePrimitiveType(NavType.BoolType)
+            RouteValueTypes.Float -> NullablePrimitiveType(NavType.FloatType)
+            else -> throw IllegalArgumentException("The custom NavType for '$name' must support null.")
+        }
+    }
+}
+
+/** Keeps the controller's primitive storage and parsing, while allowing an absent query value. */
+private class NullablePrimitiveType<T : Any>(private val delegate: NavType<T>) : NavType<T?>(true) {
+    override fun put(bundle: Bundle, key: String, value: T?) {
+        if (value == null) bundle.putString(key, null) else delegate.put(bundle, key, value)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun get(bundle: Bundle, key: String): T? =
+        if (bundle.get(key) == null) null else delegate[bundle, key]
+
+    override fun parseValue(value: String): T? = if (value == "null") null else delegate.parseValue(value)
 }
 
 /**

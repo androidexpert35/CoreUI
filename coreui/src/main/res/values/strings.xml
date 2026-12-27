@@ -10,6 +10,7 @@
     <string name="coreui_error_generic_title">Something went wrong</string>
     <string name="coreui_error_generic_fallback_message">An operation could not be completed.</string>
     <string name="coreui_error_validation_title">Invalid input</string>
+    <string name="coreui_error_validation_message">Check your input and try again.</string>
     <string name="coreui_error_storage_title">Storage error</string>
     <string name="coreui_error_database_title">Database error</string>
     <string name="coreui_error_service_title">Service error</string>

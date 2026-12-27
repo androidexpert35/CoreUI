@@ -86,6 +86,7 @@ class DetailViewModel(
         skipLoading: Boolean = false
     ) {
         launchUiStateUpdate(
+            operationKey = "album-detail",
             retryAction = {
                 load(
                     mode = mode,

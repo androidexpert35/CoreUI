@@ -10,10 +10,13 @@ import kotlinx.coroutines.flow.StateFlow
  * Contract for dispatching navigation intents without coupling callers to `NavController`.
  */
 interface NavigationManager {
-    /** Hot stream of navigation commands that the navigation host should execute in order. */
+    /**
+     * Replay-free compatibility stream. Use [ReliableNavigationManager.collectNavigationCommands]
+     * when pending commands must survive a gap between hosts.
+     */
     val navigationCommands: SharedFlow<NavigationCommand>
 
-    /** The route of the current back-stack entry, or `null` when the stack is empty. */
+    /** Last confirmed graph route pattern, or `null` before attachment or on an empty stack. */
     val currentRoute: StateFlow<String?>
 
     /**
