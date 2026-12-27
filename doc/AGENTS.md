@@ -627,7 +627,7 @@ fun <T> AppBaseScreen(
 
 ```kotlin
 data class BaseScreenRenderPolicy(
-    val applySystemAppearance: Boolean = false,
+    val applySystemAppearance: Boolean = true,
     val hideContentOnDefaultLoading: Boolean = false,
     val keepContentVisibleOnError: Boolean = true    // only relevant for FULL_SCREEN errors
 )

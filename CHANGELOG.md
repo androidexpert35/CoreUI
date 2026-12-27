@@ -66,9 +66,12 @@ Custom codecs own escaping and must return a single encoded component.
 ### Compose behavior
 
 Default loading preserves composed data while blocking interaction. Overlay
-loading is informational. To reproduce the previous defaults use
-`BaseScreenRenderPolicy(applySystemAppearance = true, hideContentOnDefaultLoading = true)`.
-Apps targeting API 35+ should own edge-to-edge backgrounds and insets.
+loading is informational. To hide content while loading, as in 1.0.5, use
+`BaseScreenRenderPolicy(hideContentOnDefaultLoading = true)`.
+
+System bar icons still follow the screen's bar colors by default. Hosts that
+manage the bars themselves can pass `applySystemAppearance = false`. Apps
+targeting API 35+ should own edge-to-edge backgrounds and insets.
 
 A built-in dialog now dismisses before invoking its action. A supplied
 `onErrorDialogDismiss` must update the host state. Without this callback the

@@ -26,7 +26,7 @@ class BaseScreenStateResolverTest {
     }
 
     @Test
-    fun defaultRefreshRetainsDataAndLeavesWindowOwnershipToHost() {
+    fun defaultRefreshRetainsDataAndKeepsSystemAppearanceEnabled() {
         val policy = BaseScreenRenderPolicy()
         val resolved = resolveBaseScreenState(
             uiState = UIState(status = UIStatus.LOADING, data = "ready"),
@@ -36,7 +36,7 @@ class BaseScreenStateResolverTest {
             hasCustomErrorScreen = false
         )
 
-        assertEquals(false, policy.applySystemAppearance)
+        assertTrue(policy.applySystemAppearance)
         assertEquals(BaseScreenContentState.Data("ready"), resolved.contentState)
         assertTrue(resolved.showLoading)
     }

@@ -241,6 +241,48 @@ class AppBaseScreenTest {
         }
     }
 
+    @Test
+    fun defaultPolicyKeepsBarIconsReadableAndOptOutLeavesThemToHost() {
+        var barColor by mutableStateOf(Color.White)
+        var lightIcons by mutableStateOf<Boolean?>(null)
+        var policy by mutableStateOf(BaseScreenRenderPolicy())
+        val window = compose.activity.window
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        // Start from light icons, which are unreadable on the white screen below.
+        compose.runOnUiThread {
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+        }
+        compose.setContent {
+            AppBaseScreen(
+                uiState = UIState(status = UIStatus.SUCCESS, data = "Ready"),
+                statusBarColor = barColor,
+                useLightStatusIcons = lightIcons,
+                renderPolicy = policy
+            ) { Text(it) }
+        }
+        compose.runOnIdle {
+            assertTrue(controller.isAppearanceLightStatusBars)
+            assertTrue(controller.isAppearanceLightNavigationBars)
+            lightIcons = true
+        }
+        compose.runOnIdle {
+            assertFalse(controller.isAppearanceLightStatusBars)
+            lightIcons = null
+            barColor = Color.Black
+        }
+        compose.runOnIdle {
+            assertFalse(controller.isAppearanceLightStatusBars)
+            assertFalse(controller.isAppearanceLightNavigationBars)
+            barColor = Color.White
+            policy = BaseScreenRenderPolicy(applySystemAppearance = false)
+        }
+        compose.runOnIdle {
+            assertFalse(controller.isAppearanceLightStatusBars)
+            assertFalse(controller.isAppearanceLightNavigationBars)
+        }
+    }
+
     private fun failure(error: UIError) = UIState<String>(
         status = UIStatus.ERROR,
         error = error,
