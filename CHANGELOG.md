@@ -1,9 +1,9 @@
 # Changes
 
-## 1.1.0 · Unreleased
+## 1.1.0 · 2026-12-27
 
-The published 1.0.5 coordinates remain unchanged. Test this branch against the
-[verification repository](doc/verification.md) before upgrading an application.
+This section doubles as the migration guide from 1.0.5. Review the behavioral
+changes below before upgrading an application.
 
 ### Requests and error handling
 

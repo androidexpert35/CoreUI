@@ -1,6 +1,6 @@
 # CoreUI
 
-[![Version](https://img.shields.io/badge/version-1.0.5-blue.svg)](https://github.com/androidexpert35/CoreUI/packages)
+[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/androidexpert35/CoreUI/packages)
 [![API](https://img.shields.io/badge/API-29%2B-brightgreen.svg)](https://android-arsenal.com/api?level=29)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg)](https://kotlinlang.org)
 [![Compose BOM](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4.svg)](https://developer.android.com/jetpack/compose/bom)
@@ -157,9 +157,8 @@ fun AlbumsScreen(viewModel: AlbumsViewModel) {
 
 ## Installation
 
-The installation below uses the published 1.0.5 release. This branch contains unpublished
-1.1 changes. See the [migration guide](CHANGELOG.md) for behavioral changes and
-[local verification](doc/verification.md) to try the candidate without a GitHub token.
+When upgrading from 1.0.5, read the [migration guide](CHANGELOG.md) for behavioral changes.
+See [local verification](doc/verification.md) to build and test the library without a GitHub token.
 
 ### 1. Authenticate with GitHub Packages
 
@@ -198,7 +197,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.tony.coreui:coreui:1.0.5")
+    implementation("com.tony.coreui:coreui:1.1.0")
 }
 ```
 
