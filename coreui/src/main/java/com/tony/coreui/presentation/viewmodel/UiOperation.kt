@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeoutException
 import kotlin.time.TimeSource
 
 /** Optional synchronous metrics. No inputs, identifiers, payloads or exceptions are sent. */
@@ -31,6 +33,8 @@ fun interface UiOperationObserver {
  * One independently refreshable section created by [BaseViewModel.uiOperation].
  * Keep the handle private and expose only [state]. All ownership changes run on the
  * ViewModel dispatcher. Cancelling a refresh restores its last settled snapshot.
+ * A withTimeout that expires in the fetch or mapping is a failure, reported to the error
+ * mapper as [java.util.concurrent.TimeoutException].
  */
 class UiOperation<T> internal constructor(
     private val scope: CoroutineScope,
@@ -101,6 +105,11 @@ class UiOperation<T> internal constructor(
                             null
                         }
                     }
+                } catch (timeout: TimeoutCancellationException) {
+                    // An expired app deadline is a failure. A real cancellation still wins.
+                    checkOwner()
+                    problem = TimeoutException("Operation timed out").apply { initCause(timeout) }
+                    null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {

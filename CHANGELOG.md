@@ -4,6 +4,7 @@
 
 - Added optional independent section state, main-safe fetches with opt-in worker
   transforms and per-operation metrics. See [migration examples](doc/sections.md).
+  Expired timeouts in a section become errors with retry instead of silent cancellations.
 - Added [session-scoped navigation](doc/navigation-sessions.md) for hosts that change accounts.
 - Added sample section retries and benchmark fixtures with 1,000 and 10,000 rows.
 

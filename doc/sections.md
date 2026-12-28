@@ -45,6 +45,7 @@ of either mapping hook must remain free of side effects.
 | Explicit cancel | Restore the last settled section snapshot |
 | Duplicate submission | Create the handle with UiRequestPolicy.SINGLE_FLIGHT to ignore duplicates while busy |
 | Failure | Preserve prior data. Render a local retry that reads current filters |
+| Expired withTimeout | A failure with retry. The error mapper receives java.util.concurrent.TimeoutException. launchUiStateUpdate still treats it as cancellation, so return a Resource.Error there |
 | CPU-heavy mapping | Use loadOn(fetch = { ... }) { rows -> ... } for a pure transform on Dispatchers.Default or inject a dispatcher |
 | Account change | Discard the old ViewModel and its retry closures. See [sessions](navigation-sessions.md) |
 

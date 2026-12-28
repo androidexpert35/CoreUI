@@ -9,6 +9,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeoutException
 import kotlin.coroutines.ContinuationInterceptor
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -17,11 +18,16 @@ class UiOperationTest {
     @Before fun setup() = Dispatchers.setMain(main)
     @After fun reset() = Dispatchers.resetMain()
 
-    private class Model(observer: UiOperationObserver? = null) : BaseViewModel<Unit, Unit, Unit>() {
+    private class Model(
+        private val received: MutableList<Any> = mutableListOf(),
+        observer: UiOperationObserver? = null
+    ) : BaseViewModel<Unit, Unit, Unit>() {
         val a = uiOperation<String>(observer = observer)
         val b = uiOperation<String>()
         val save = uiOperation<String>(UiRequestPolicy.SINGLE_FLIGHT, observer)
         override fun handleEvent(event: Unit) = Unit
+        override fun mapErrorObject(errorObject: Any, retryAction: (() -> Unit)?) =
+            super.mapErrorObject(errorObject, retryAction).also { received += errorObject }
     }
 
     @Test fun burstOfReplacementsPublishesOnlyFinalFilterAndCountsEveryOutcome() = runTest(main) {
@@ -139,6 +145,63 @@ class UiOperationTest {
         assertEquals("initial", model.a.state.value.data)
         assertEquals(UIStatus.SUCCESS, model.a.state.value.status)
         assertEquals("B", model.b.state.value.data)
+    }
+
+    @Test fun timeoutInsideFetchOrMappingIsAFailureWithRetry() = runTest(main) {
+        val outcomes = mutableListOf<UiOperationObserver.Outcome>()
+        val received = mutableListOf<Any>()
+        val model = Model(received) { event, _ -> outcomes += event }
+        var limit = 10L
+        fun read() {
+            model.a.load({ withTimeout(limit) { delay(20); Resource.Success("fresh") } }, { it }, ::read)
+        }
+        read()
+        advanceUntilIdle()
+        assertEquals(UIStatus.ERROR, model.a.state.value.status)
+        assertTrue(received.single() is TimeoutException)
+        limit = 30
+        requireNotNull(model.a.state.value.error?.retryAction)()
+        advanceUntilIdle()
+        assertEquals("fresh", model.a.state.value.data)
+        model.a.loadOn<String>({ Resource.Success("x") }, main) { withTimeout(10) { awaitCancellation() } }
+        advanceUntilIdle()
+        assertEquals(UIStatus.ERROR, model.a.state.value.status)
+        assertEquals("fresh", model.a.state.value.data)
+        assertEquals(
+            listOf(
+                UiOperationObserver.Outcome.FAILURE,
+                UiOperationObserver.Outcome.SUCCESS,
+                UiOperationObserver.Outcome.FAILURE
+            ),
+            outcomes
+        )
+    }
+
+    @Test fun lateTimeoutOfReplacedOrCancelledRequestIsIgnored() = runTest(main) {
+        val received = mutableListOf<Any>()
+        val outcomes = mutableListOf<UiOperationObserver.Outcome>()
+        val model = Model(received) { event, _ -> outcomes += event }
+        suspend fun late(): Resource<String> = withContext(NonCancellable) {
+            withTimeout(10) { awaitCancellation() }
+        }
+        model.a.load({ late() }, { it })
+        runCurrent()
+        model.a.load({ Resource.Success("new") }, { it })
+        advanceUntilIdle()
+        assertEquals("new", model.a.state.value.data)
+        model.a.load({ late() }, { it })
+        runCurrent()
+        model.a.cancel()
+        advanceUntilIdle()
+        assertEquals(UIStatus.SUCCESS, model.a.state.value.status)
+        model.a.load({ late() }, { it })
+        runCurrent()
+        model.viewModelScope.cancel()
+        advanceUntilIdle()
+        assertTrue(received.isEmpty())
+        assertEquals(1, outcomes.count { it == UiOperationObserver.Outcome.REPLACED })
+        assertEquals(2, outcomes.count { it == UiOperationObserver.Outcome.CANCELLED })
+        assertEquals(0, outcomes.count { it == UiOperationObserver.Outcome.FAILURE })
     }
 
     @Test fun singleFlightReleasesAfterErrorAndCancellation() = runTest(main) {
