@@ -28,7 +28,7 @@ clean-architecture boundaries used by the library while staying intentionally sm
 - Keep navigation in view models. Composables should not build raw route strings themselves.
 - Define routes with `RouteDefinition` and typed arguments. Do not concatenate route strings.
 - Keep domain models free of Android and Compose dependencies.
-- Use `launchUiStateUpdate` for request flows unless a custom path is genuinely clearer.
+- Use `launchUiStateUpdate` for screen-wide requests. Keep independent sections in private `uiOperation` handles as in `SectionsDemoViewModel`.
 - Prefer constructor injection through the app container. Do not add Hilt just for the sample.
 - When a change only affects the sample app, stay inside `sample/` unless shared infrastructure
   truly needs to move.

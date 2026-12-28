@@ -19,7 +19,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +53,7 @@ internal fun LibraryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showSections by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(viewModel) {
         viewModel.uiEffect.collectLatest { effect ->
@@ -110,6 +114,15 @@ internal fun LibraryScreen(
                     detailSection = detailSection,
                     onSectionSelected = { viewModel.onEvent(LibraryEvent.DetailSectionSelected(it)) }
                 )
+                TextButton(
+                    modifier = Modifier.testTag("sections_toggle"),
+                    onClick = { showSections = true }
+                ) {
+                    Text(stringResource(R.string.sections_show))
+                }
+                if (showSections) {
+                    SectionsDemo(onDismiss = { showSections = false })
+                }
             }
 
             Box(

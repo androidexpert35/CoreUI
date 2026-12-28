@@ -8,6 +8,15 @@
     <string name="sample_library_preview_label">Preview mode</string>
     <string name="sample_library_detail_section_label">Detail deep-link section</string>
     <string name="sample_library_action_reload">Reload</string>
+    <string name="sections_show">Show independent sections</string>
+    <string name="sections_title">Independent sections</string>
+    <string name="sections_hide">Close</string>
+    <string name="sections_albums">Albums</string>
+    <string name="sections_artists">Artists</string>
+    <string name="sections_refresh_albums">Refresh albums</string>
+    <string name="sections_refresh_artists">Refresh artists</string>
+    <string name="sections_fail_albums">Simulate an album error</string>
+    <string name="sections_retry_albums">Retry albums</string>
     <string name="sample_library_empty_title">Nothing matches this preview yet.</string>
     <string name="sample_library_empty_body">Switch back to Ready or choose a broader filter to bring the default content screen back.</string>
     <string name="sample_library_open_album">Open album lab</string>

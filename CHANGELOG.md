@@ -1,6 +1,15 @@
 # Changes
 
+## 1.2.0 · Unreleased
+
+- Added optional independent section state, main-safe fetches with opt-in worker
+  transforms and per-operation metrics. See [migration examples](doc/sections.md).
+- Added [session-scoped navigation](doc/navigation-sessions.md) for hosts that change accounts.
+- Added sample section retries and benchmark fixtures with 1,000 and 10,000 rows.
+
 ## 1.1.1 · Unreleased
+
+- Cancelled requests no longer publish fallback errors when a host error transform throws.
 
 - Failed validation message callbacks now fall back to the standard validation
   message. A failing custom error mapper produces a generic error, preserving

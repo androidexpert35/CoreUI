@@ -918,7 +918,8 @@ fun AppRoot(navigationManager: NavigationManager) {
 ### DO
 
 - Always call `CoreUiStringProvider.init(context)` before creating any ViewModel.
-- Use `launchUiStateUpdate` for any async data fetch. Do not manually call `setLoadingState` / `setSuccessState` for the happy path.
+- Use `launchUiStateUpdate` for screen-wide requests. For independent sections on 1.2.0 see [section migration](sections.md). Check the resolved artifact first.
+- When accounts change, follow [navigation session rules](navigation-sessions.md). Keep a manager bound to its original session.
 - Define routes using `RouteDefinition` and `RouteArgument`. Never build route strings by hand (string concatenation bypasses type safety and nullability).
 - Use `handleEvent()` as the **single public entry point** for all UI interactions.
 - Inject `NavigationManager` at ViewModel construction time. Never pass a `NavController` to a ViewModel.
