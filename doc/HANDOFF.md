@@ -16,9 +16,10 @@ example remains 1.1.0. No remote changes. Start with `git status -sb` and
 `git log -10 --oneline`. The branch history is the source of truth for rollback.
 If another agent sees only 621973a, it needs this local branch to resume.
 
-1. T1 high. Complete [dependency verification](dependency-verification.md) and
-   advisory/license review before enabling trust files. Check the CI device matrix
-   on API 29 and 36 when available. API 37 is the local emulator.
+1. T1 high. Push the branch when the owner agrees, then enable checksum enforcement
+   as its own change with metadata generated on the Linux CI toolchain. The advisory
+   review and publisher comparison are done, see
+   [the results](dependency-verification.md). Confirm the remote CI run is green.
 2. T2 medium. Collect paired [physical measurements](verification.md) with
    the same fixture and benchmark configuration in both builds. T1 high interprets
    traces before changing Compose, navigation storage or dispatch defaults.
@@ -30,6 +31,15 @@ For code navigation see [the API reference](AGENTS.md). For applications see
 [sections](sections.md) and [account changes](navigation-sessions.md).
 
 ## Checkpoints
+
+- Resumed at 476996e. Section timeouts are failures with retry, no longer silent
+  cancellations. The test failed before the fix. Independent T1 review clear.
+  61 core JVM and 3 sample JVM tests passed. API 29 and 36 default images each passed
+  13 core and 2 sample device tests on local emulators, the same matrix as CI.
+  launchUiStateUpdate keeps its published behavior and still drops timeouts silently.
+- Migration rehearsal in disposable clones of two real applications, one from 1.1.1
+  and one from 1.0.5. Only the version changed. Both compiled against local 1.2.0 and
+  their complete debug unit suites passed. No device run and no section adoption yet.
 
 - P8 offline and fresh-cache rehearsal on c775c98. Both strict builds passed
   with forced execution after independent verification of all 79 additions.

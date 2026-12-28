@@ -44,6 +44,20 @@ Preserve unexpected failures for investigation rather than regenerating checksum
 - Promote the reviewed files together. Keep the previous approved files for rollback.
   A remote publication and its attestation require a separate release decision.
 
+## Advisory and publisher review on 2026-12-28
+
+All 1,197 external artifacts in both candidates (root and consumer) matched bytes
+downloaded separately from Google, Maven Central or the Gradle plugin portal. Zero
+mismatches. The other two entries are the locally built CoreUI AAR and module file.
+The candidates come from Windows, so Linux classifiers and other CI-only files are
+not covered. A match proves the publisher serves the same bytes, not that they are safe.
+
+An OSV query over 700 coordinates found none affected among the 108 release runtime
+coordinates. 27 coordinates used only by build tools are affected (Netty, Bouncy Castle,
+Guava, jose4j, jdom2, httpclient, commons-lang3, okio, wire and the Kotlin Gradle plugin).
+They arrive through the Android, Kotlin and benchmark plugins and are not in the AAR or
+its POM. Mitigation is to update those plugins. Repeat the query before each release.
+
 ## Rehearsal at c775c98
 
 Offline bootstrap covered 761 root artifacts and 738 consumer artifacts. Wrong
