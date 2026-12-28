@@ -4,6 +4,9 @@
 > It provides everything needed to correctly use, extend, or generate code against the CoreUI library
 > without hallucinating APIs or misusing patterns.
 
+For planned extensions and app upgrades, see the [implementation plan and migration checklist](implementation-plan.md).
+Verify availability against the resolved artifact before using proposed APIs.
+
 ---
 
 ## Table of Contents

@@ -20,11 +20,13 @@ and declares only the CoreUI dependency. Keep its plugin versions independent
 from the producer. This catches accidental dependencies on the sample classpath.
 AGP 9.1 may warn about compile SDK 37.2 in this compatibility fixture.
 
-To check the prior release, build `:coreui:assembleRelease` from tag v1.0.5
-in a separate checkout and run the following command against both archives.
+Build `:coreui:assembleRelease` in separate checkouts of 7136744 (v1.0.5
+production sources) and 633d18e (v1.1.0). Run both checks against the same
+candidate. Keep each baseline that introduced public APIs.
 
 ```sh
 python verification/check_abi.py ../baseline/coreui/build/outputs/aar/coreui-release.aar coreui/build/outputs/aar/coreui-release.aar
+python verification/check_abi.py ../baseline-110/coreui/build/outputs/aar/coreui-release.aar coreui/build/outputs/aar/coreui-release.aar
 ```
 
 This checks public and protected JVM descriptors, including Kotlin default

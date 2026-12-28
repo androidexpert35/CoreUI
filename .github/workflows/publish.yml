@@ -38,16 +38,24 @@ jobs:
           bash gradlew :coreui:testDebugUnitTest :coreui:lintRelease :coreui:publishReleasePublicationToVerificationRepository :sample:testDebugUnitTest :sample:assembleRelease :benchmark:assembleBenchmark
           bash gradlew -p verification/consumer assembleDebug
           bash gradlew :coreui:dependencies --configuration releaseRuntimeClasspath > build/dependencies.txt
-      - name: Check published signatures against the previous release
+      - name: Check out the 1.0.5 API baseline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: 7136744717edc70003aa22095d0ccc92f230a4af
           path: build/baseline
           persist-credentials: false
+      - name: Check out the 1.1.0 API baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 633d18eec385c28a5bd5a72873e0abbee8329b21
+          path: build/baseline-110
+          persist-credentials: false
       - name: Compare release JVM descriptors
         run: |
-          (cd build/baseline && bash gradlew :coreui:assembleRelease)
-          python3 verification/check_abi.py build/baseline/coreui/build/outputs/aar/coreui-release.aar coreui/build/outputs/aar/coreui-release.aar
+          for baseline in build/baseline build/baseline-110; do
+            (cd "$baseline" && bash gradlew :coreui:assembleRelease)
+            python3 verification/check_abi.py "$baseline/coreui/build/outputs/aar/coreui-release.aar" coreui/build/outputs/aar/coreui-release.aar
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coreui-verification
