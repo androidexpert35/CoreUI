@@ -1,8 +1,8 @@
 # CoreUI handoff
 
 Read this file first, then the active section of [the plan](implementation-plan.md).
-Check branch, status and recent commits before editing. Work locally on work/coreui-roadmap.
-No release, tag, remote publication or push. Starting point 621973a.
+Check branch, status and recent commits before editing. Each release, tag, publication
+or push needs the owner's approval. The roadmap started at 621973a.
 
 T1 high handles design, shared contracts, concurrency, security, integration and R2 review.
 T2 medium handles scoped UI, documentation, ordinary fixtures and R1 review.
@@ -11,21 +11,16 @@ If effort levels are unavailable, select the closest capable tier. Never downgra
 
 ## Resume here
 
-The local development branch contains the new 1.2.0 APIs. The published install
-example remains 1.1.0. No remote changes. Start with `git status -sb` and
-`git log -10 --oneline`. The branch history is the source of truth for rollback.
-If another agent sees only 621973a, it needs this local branch to resume.
+The owner approved releasing 1.2.0 from master on 2026-12-28. It includes the 1.1.1
+fixes, which were never published separately. Check the v1.2.0 tag and its workflow
+before assuming the package is available. Later work needs its own branch.
 
-1. T1 high. Push the branch when the owner agrees, then enable checksum enforcement
-   as its own change with metadata generated on the Linux CI toolchain. The advisory
-   review and publisher comparison are done, see
-   [the results](dependency-verification.md). Confirm the remote CI run is green.
-2. T2 medium. Collect paired [physical measurements](verification.md) with
+1. T1 high. Enable checksum enforcement as its own change with metadata generated on
+   the Linux CI toolchain. See [the results so far](dependency-verification.md).
+2. T1 high. Add the v1.2.0 commit as a third ABI baseline in CI before the next release.
+3. T2 medium. Collect paired [physical measurements](verification.md) with
    the same fixture and benchmark configuration in both builds. T1 high interprets
    traces before changing Compose, navigation storage or dispatch defaults.
-3. T1 high. Decide release scope separately. For a patch use 7c576ee, not the
-   development tip. Apply the 1.1.1 changelog entry for the cancellation fix on
-   that release branch. Never publish from this handoff alone.
 
 For code navigation see [the API reference](AGENTS.md). For applications see
 [sections](sections.md) and [account changes](navigation-sessions.md).

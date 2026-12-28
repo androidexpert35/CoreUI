@@ -1,11 +1,10 @@
 # CoreUI
 
-On the development branch, see [independent sections](doc/sections.md)
-and [session navigation](doc/navigation-sessions.md) for the unreleased 1.2.0 APIs.
-The installation example below still targets the published version.
+New in 1.2.0: [independent sections](doc/sections.md) and
+[session navigation](doc/navigation-sessions.md). Existing 1.1.x calls keep working.
 Contributors can resume work from the [engineering handoff](doc/HANDOFF.md).
 
-[![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://github.com/androidexpert35/CoreUI/packages)
+[![Version](https://img.shields.io/badge/version-1.2.0-blue.svg)](https://github.com/androidexpert35/CoreUI/packages)
 [![API](https://img.shields.io/badge/API-29%2B-brightgreen.svg)](https://android-arsenal.com/api?level=29)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF.svg)](https://kotlinlang.org)
 [![Compose BOM](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4.svg)](https://developer.android.com/jetpack/compose/bom)
@@ -212,7 +211,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.tony.coreui:coreui:1.1.0")
+    implementation("com.tony.coreui:coreui:1.2.0")
 }
 ```
 

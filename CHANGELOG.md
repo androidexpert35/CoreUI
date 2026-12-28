@@ -1,6 +1,8 @@
 # Changes
 
-## 1.2.0 · Unreleased
+## 1.2.0 · 2026-12-28
+
+Includes every 1.1.1 change below. No source migration is required from 1.1.x.
 
 - Added optional independent section state, main-safe fetches with opt-in worker
   transforms and per-operation metrics. See [migration examples](doc/sections.md).
@@ -8,7 +10,7 @@
 - Added [session-scoped navigation](doc/navigation-sessions.md) for hosts that change accounts.
 - Added sample section retries and benchmark fixtures with 1,000 and 10,000 rows.
 
-## 1.1.1 · Unreleased
+## 1.1.1 · Not published separately, included in 1.2.0
 
 - Cancelled requests no longer publish fallback errors when a host error transform throws.
 

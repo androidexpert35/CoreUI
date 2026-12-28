@@ -1,4 +1,4 @@
-# Independent sections · 1.2.0 development branch
+# Independent sections · since 1.2.0
 
 Check the resolved library before migrating. Existing 1.1.x calls still work. Keep
 one screen-wide request when the data must arrive together. Different legacy keys
