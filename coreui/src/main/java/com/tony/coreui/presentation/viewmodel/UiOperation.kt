@@ -117,7 +117,6 @@ class UiOperation<T> internal constructor(
                             scope.launch {
                                 if (running == null && retryOwner === token) action()
                             }
-                            Unit
                         }
                     })
                     UIState(

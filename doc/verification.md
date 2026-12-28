@@ -68,6 +68,9 @@ splitting only after measuring the cost in independent host applications.
 
 ## Releasing
 
+Follow the [dependency verification rehearsal](dependency-verification.md) before
+enforcing new checksums in CI.
+
 1. Confirm a clean consumer build, device matrix, binary comparison and
    advisory review. Review dependency licenses and the resolved runtime
    inventory attached to the workflow. Review all changes to the ABI baseline.
