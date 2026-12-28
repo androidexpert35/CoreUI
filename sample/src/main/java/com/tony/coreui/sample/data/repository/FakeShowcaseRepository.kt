@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  * It intentionally exposes several deterministic success and failure paths so the sample can
  * demonstrate CoreUI loading, dialog errors, full-screen errors, and host-managed warnings.
  */
-class FakeShowcaseRepository : ShowcaseRepository {
+class FakeShowcaseRepository(private val benchmarkRows: Int? = null) : ShowcaseRepository {
 
     private val albums = listOf(
         DemoAlbum(
@@ -60,7 +60,12 @@ class FakeShowcaseRepository : ShowcaseRepository {
             downloaded = false,
             focusReady = false
         )
-    )
+    ).let { catalog ->
+        // Build once before the first refresh, with stable keys across every iteration.
+        if (benchmarkRows == null) catalog else List(benchmarkRows) { index ->
+            catalog[index % catalog.size].copy(id = index + 1L, title = "Row ${index + 1} of $benchmarkRows")
+        }
+    }
 
     private val refreshCounts = ConcurrentHashMap<Long, Int>()
 
@@ -68,7 +73,7 @@ class FakeShowcaseRepository : ShowcaseRepository {
         filter: DemoFilter,
         previewMode: LibraryPreviewMode
     ): Resource<List<DemoAlbum>> {
-        delay(650)
+        if (benchmarkRows == null) delay(650)
 
         return when (previewMode) {
             LibraryPreviewMode.READY -> Resource.Success(filterAlbums(filter))

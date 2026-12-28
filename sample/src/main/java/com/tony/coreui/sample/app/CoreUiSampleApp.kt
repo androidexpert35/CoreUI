@@ -6,8 +6,8 @@ import com.tony.coreui.sample.presentation.navigation.SampleNavigator
 
 /** Root composable that wires the shared app container into the sample navigator. */
 @Composable
-fun CoreUiSampleApp() {
-    val appContainer = remember { SampleAppContainer() }
+fun CoreUiSampleApp(benchmarkRows: Int? = null) {
+    val appContainer = remember(benchmarkRows) { SampleAppContainer(benchmarkRows) }
 
     SampleNavigator(appContainer = appContainer)
 }

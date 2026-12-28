@@ -36,6 +36,11 @@ and run the consumer and device tests in addition to this check.
 
 ## Measuring a release-like app
 
+The benchmark variant accepts only the 1,000 and 10,000 row fixtures.
+Run refresh1000Rows and refresh10000Rows separately from the original refresh.
+They skip the simulated 650 ms wait and check the visible catalog before measuring.
+Do not compare the simulated and zero-delay fixtures as equivalent workloads.
+
 Use an unlocked physical device with stable temperature, a fixed refresh rate
 and consistent network and charging conditions. The benchmark build uses R8,
 resource shrinking, debug signing and shell profiling. Neither the profiling

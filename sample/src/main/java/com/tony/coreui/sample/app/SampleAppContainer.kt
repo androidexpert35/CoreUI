@@ -12,8 +12,8 @@ import com.tony.coreui.sample.presentation.feature.detail.SampleDetailUiErrorMap
  *
  * The sample intentionally avoids a DI framework so consumers can see the smallest viable setup.
  */
-class SampleAppContainer {
+class SampleAppContainer(benchmarkRows: Int? = null) {
     val navigationManager: NavigationManager = NavigationManagerImpl()
-    val showcaseRepository: ShowcaseRepository = FakeShowcaseRepository()
+    val showcaseRepository: ShowcaseRepository = FakeShowcaseRepository(benchmarkRows)
     val detailUiErrorMapper: UiErrorMapper = SampleDetailUiErrorMapper()
 }

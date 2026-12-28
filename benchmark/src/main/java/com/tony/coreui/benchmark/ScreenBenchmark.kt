@@ -1,5 +1,6 @@
 package com.tony.coreui.benchmark
 
+import android.content.Intent
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
@@ -28,14 +29,32 @@ class ScreenBenchmark {
     }
 
     @Test
-    fun refresh() = benchmark.measureRepeated(
+    fun refresh() = measureRefresh()
+
+    @Test
+    fun refresh1000Rows() = measureRefresh(1_000)
+
+    @Test
+    fun refresh10000Rows() = measureRefresh(10_000)
+
+    private fun measureRefresh(benchmarkRows: Int? = null) = benchmark.measureRepeated(
         packageName = "com.tony.coreui.sample",
         metrics = listOf(FrameTimingMetric()),
         iterations = 5,
         compilationMode = CompilationMode.Full(),
         setupBlock = {
-            startActivityAndWait()
+            startActivityAndWait { intent ->
+                if (benchmarkRows != null) {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    intent.putExtra("benchmarkRows", benchmarkRows)
+                }
+            }
             check(device.wait(Until.hasObject(By.res(ready)), 10_000))
+            if (benchmarkRows != null) {
+                check(device.wait(Until.hasObject(By.text("Row 1 of $benchmarkRows")), 10_000)) {
+                    "Expected the $benchmarkRows-row benchmark catalog"
+                }
+            }
         }
     ) {
         repeat(4) {

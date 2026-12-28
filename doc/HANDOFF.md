@@ -13,9 +13,8 @@ If effort levels are unavailable, select the closest capable tier. Never downgra
 
 - P0 implemented. CI pins both baselines. Local comparison and legacy consumer passed.
   Negative control rejected 131 missing signatures. Rebuild historical AARs per verification.md.
-  Roll back the P0 commit to revert the workflow. Independent review pending.
-- P1 reproduced cancelled transform publishing ERROR instead of IDLE. Regression fix under test.
-- Next P1–P3, then P4–P9. Keep independent changes in separate commits.
-  Update this record with checks, limitations, next action and rollback after each slice.
+  Roll back 99ab027 to revert the workflow. Independent review clear for P0/P1.
+- 7c576ee is the local patch boundary before the 1.2 work. Prepare releases separately.
 - P1 BaseViewModel suite green after ownership guard. Keep this patch independent of 1.2 APIs. Next P2/P3. No physical benchmark baseline yet.
 - P5 isolated owner and integration guide in navigation-sessions.md. Five JVM tests passed. Host must stop old producers and reset saved stack. Revert P5 independently. P2/P3 in working tree.
+- P7 benchmark fixtures 1k/10k and original refresh/cold start passed on API 37 emulator, five iterations each. Harness smoke only, before final integration. Revert this slice to remove fixtures. Physical perf comparisons outstanding.
