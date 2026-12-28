@@ -176,6 +176,28 @@ class BaseViewModelTest {
     }
 
     @Test
+    fun cancelledErrorTransformCannotPublishFallbackOrComplete() = runTest(dispatcher) {
+        val model = TestViewModel()
+        lateinit var job: kotlinx.coroutines.Job
+        var completed = false
+        model.load(
+            transform = {
+                job.cancel()
+                error("failed after cancellation")
+            },
+            completion = { completed = true }
+        ) {
+            job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
+            Resource.Error()
+        }
+        runCurrent()
+        assertEquals(UIStatus.IDLE, model.uiState.value.status)
+        assertNull(model.uiState.value.error)
+        assertFalse(completed)
+        assertTrue(model.events.isEmpty())
+    }
+
+    @Test
     fun brokenReporterAndErrorTransformCannotSkipCompletionOrLoseExistingData() = runTest(dispatcher) {
         val model = TestViewModel(sink = UiDiagnostics { error("broken reporter") })
         val outcomes = mutableListOf<Boolean>()

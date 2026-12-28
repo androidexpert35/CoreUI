@@ -310,7 +310,14 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
                         errorObject = failure,
                         retryAction = retryAction,
                         processUiAfterError = updateUiAfterError?.let { transform ->
-                            { error -> transform(error).also { checkCurrent() } }
+                            { error ->
+                                try {
+                                    transform(error)
+                                } catch (failure: Exception) {
+                                    checkCurrent()
+                                    throw failure
+                                }.also { checkCurrent() }
+                            }
                         },
                         processUIError = { error -> checkCurrent(); error }
                     )
