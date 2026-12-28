@@ -60,6 +60,18 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
     private val _uiState = MutableStateFlow(UIState<UI_TYPE>())
     val uiState: StateFlow<UIState<UI_TYPE>> = _uiState.asStateFlow()
 
+    /**
+     * Create once per section. The section uses this owner's mapping hooks and lifetime,
+     * without calling handleError or writing to the screen-wide uiState.
+     */
+    protected fun <T> uiOperation(
+        policy: UiRequestPolicy = UiRequestPolicy.LATEST_WINS,
+        observer: UiOperationObserver? = null
+    ): UiOperation<T> = UiOperation(
+        viewModelScope, policy, observer, ::safeMapping,
+        { diagnostics.reportSafely(UiDiagnostics.Event.REQUEST_FAILED) }
+    )
+
     private val _uiEffect = MutableSharedFlow<UI_EFFECT>(extraBufferCapacity = 1)
     val uiEffect: SharedFlow<UI_EFFECT> = _uiEffect.asSharedFlow()
 
@@ -119,7 +131,15 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         processUiAfterError: ((UIError) -> UI_TYPE?)? = null,
         processUIError: ((UIError) -> UIError)? = null
     ) {
-        val errorUiState = try {
+        val errorUiState = safeMapping(errorObject, retryAction)
+        val processedError = processUIError?.invoke(errorUiState) ?: errorUiState
+
+        setErrorState(processedError, processUiAfterError)
+        diagnostics.reportSafely(UiDiagnostics.Event.REQUEST_FAILED)
+    }
+
+    private fun safeMapping(errorObject: Any, retryAction: (() -> Unit)?): UIError =
+        try {
             when (errorObject) {
                 is CancellationException -> throw errorObject
                 is Resource.Error -> processErrorResource(errorObject.data, retryAction)
@@ -130,12 +150,6 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         } catch (_: Exception) {
             mappingFailure(retryAction)
         }
-
-        val processedError = processUIError?.invoke(errorUiState) ?: errorUiState
-
-        setErrorState(processedError, processUiAfterError)
-        diagnostics.reportSafely(UiDiagnostics.Event.REQUEST_FAILED)
-    }
 
     /**
      * Maps an arbitrary error payload to a [UIError].

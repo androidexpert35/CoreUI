@@ -19,3 +19,4 @@ If effort levels are unavailable, select the closest capable tier. Never downgra
 - P5 isolated owner and integration guide in navigation-sessions.md. Five JVM tests passed. Host must stop old producers and reset saved stack. Revert P5 independently. P2/P3 in working tree.
 - P7 benchmark fixtures 1k/10k and original refresh/cold start passed on API 37 emulator, five iterations each. Harness smoke only, before final integration. Revert this slice to remove fixtures. Physical perf comparisons outstanding.
 - P5 review fixes passed all six session tests. Route retirement serialized. Reset is non-cancellable and fails closed until endSession cleanup succeeds. Revert both P5 commits together.
+- P2/P3/P6 independent state, CPU mapping, outcome observer and guarded retry. New section tests passed, including superseded retries. Old contracts and both ABI checks pass. Local numeric candidate 1.2.0, unpublished. Revert sample first if rolling back APIs.
