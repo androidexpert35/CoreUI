@@ -127,15 +127,53 @@ class NavigationSessionOwnerTest {
     }
 
     @Test
+    fun cancellationDuringCollectorShutdownCannotLetQueuedLoginSkipCleanup() = runTest {
+        val owner = NavigationSessionOwner()
+        val old = owner.replaceSession {}
+        val host = launch { old.collectNavigationCommands(flowOf("private")) { true } }
+        runCurrent()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val logout = launch(start = CoroutineStart.UNDISPATCHED) {
+            owner.endSession {
+                events.add("cleanup")
+                releaseCleanup.await()
+                events.add("clean")
+            }
+        }
+        val login = async(start = CoroutineStart.UNDISPATCHED) {
+            owner.replaceSession { events.add("login") }
+        }
+        logout.cancel()
+        runCurrent()
+        assertTrue(host.isCompleted)
+        assertNull(owner.manager.value)
+        assertTrue(login.isActive)
+        assertEquals(listOf("cleanup"), events)
+        releaseCleanup.complete(Unit)
+        val fresh = login.await()
+        assertSame(fresh, owner.manager.value)
+        assertEquals(listOf("cleanup", "clean", "login"), events)
+    }
+
+    @Test
     fun resetFailureDoesNotPublishOrReactivateAManager() = runTest {
         val owner = NavigationSessionOwner()
         val old = owner.replaceSession {}
         val failure = IllegalStateException()
         val result = runCatching { owner.replaceSession { throw failure } }
-        assertSame(failure, result.exceptionOrNull())
+        // Coroutine stack-trace recovery may copy the exception with the original as cause.
+        val thrown = result.exceptionOrNull()
+        assertTrue(thrown is IllegalStateException && (thrown === failure || thrown.cause === failure))
+        val login = runCatching { owner.replaceSession {} }
+        assertTrue(login.exceptionOrNull() is IllegalStateException)
         assertNull(owner.manager.value)
         old.onRouteChanged("late")
         assertNull(old.currentRoute.value)
+        var retried = false
+        owner.endSession { retried = true }
+        assertTrue(retried)
+        assertNotSame(old, owner.replaceSession {})
     }
 
     @Test

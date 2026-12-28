@@ -31,6 +31,7 @@ class NavigationSessionOwner internal constructor(private val clock: TimeSource)
 
     private val transitions = Mutex()
     private val current = MutableStateFlow<SessionManager?>(null)
+    private var resetRequired = false
 
     /** Null before first login, during reset, after logout or if reset fails. */
     val manager: StateFlow<ReliableNavigationManager?> = current.asStateFlow()
@@ -38,10 +39,12 @@ class NavigationSessionOwner internal constructor(private val clock: TimeSource)
     /**
      * Retire the previous manager, then run [resetHost] to stop app producers, detach the
      * previous host and discard its stack. Publish a new manager only after reset succeeds.
-     * On first login with a clean host, pass an empty reset.
+     * On first login with a clean host, pass an empty reset. Cleanup is non-cancellable
+     * once started. If it throws, replacements fail until [endSession] retries successfully.
      */
     suspend fun replaceSession(resetHost: suspend () -> Unit): ReliableNavigationManager =
         transitions.withLock {
+            check(!resetRequired) { "Retry failed host cleanup with endSession before login" }
             reset(resetHost)
             SessionManager(NavigationManagerImpl(clock)).also { current.value = it }
         }
@@ -52,13 +55,15 @@ class NavigationSessionOwner internal constructor(private val clock: TimeSource)
     }
 
     private suspend fun reset(resetHost: suspend () -> Unit) {
-        current.value?.let { previous ->
-            current.value = null
-            // A cancelled transition must still finish detaching before releasing the mutex.
-            withContext(NonCancellable) { previous.stop() }
-        }
         coroutineContext.ensureActive()
-        resetHost()
+        resetRequired = true
+        withContext(NonCancellable) {
+            val previous = current.value
+            current.value = null
+            previous?.stop()
+            resetHost()
+            resetRequired = false
+        }
         coroutineContext.ensureActive()
     }
 
@@ -68,6 +73,7 @@ class NavigationSessionOwner internal constructor(private val clock: TimeSource)
         override val diagnostics = manager.diagnostics
 
         private val host = Mutex()
+        private val routeLock = Any()
 
         @Volatile
         private var active: NavigationManagerImpl? = manager
@@ -93,8 +99,7 @@ class NavigationSessionOwner internal constructor(private val clock: TimeSource)
         }
 
         suspend fun stop() {
-            val previous = active
-            active = null
+            val previous = synchronized(routeLock) { active.also { active = null } }
             collector?.cancel()
             // Includes route collection and any synchronous command already in progress.
             host.withLock { previous?.onRouteChanged(null) }
@@ -117,9 +122,7 @@ class NavigationSessionOwner internal constructor(private val clock: TimeSource)
         }
 
         override fun onRouteChanged(route: String?) {
-            val target = active ?: return
-            target.onRouteChanged(route)
-            if (active == null) target.onRouteChanged(null)
+            synchronized(routeLock) { active?.onRouteChanged(route) }
         }
     }
 }
