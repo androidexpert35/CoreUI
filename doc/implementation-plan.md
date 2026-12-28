@@ -2,7 +2,7 @@
 
 Start with the [portable handoff](HANDOFF.md). Map tiers to the current provider by capability.
 
-**Design proposal · starting point 621973a · 1.1.1 unreleased.** Only the existing APIs in [the reference](AGENTS.md) are available today. The roadmap below does not authorize publishing. Check the actual dependency version before adapting any app.
+**Starting point 621973a · development version 1.2.0.** Check [the handoff](HANDOFF.md) for implemented items and [the section guide](sections.md) for current examples. This roadmap does not authorize publishing. Verify the app's resolved artifact before using new APIs.
 
 ## Read one work item at a time
 
@@ -50,7 +50,7 @@ Before changing runtime code, capture the scenarios in P7 on the exact starting 
 
 A screen's existing `UIState<T>` continues to represent the whole screen. A separately created, typed operation owns exactly one section. Reuse `UIState<T>` as its snapshot initially, including retry and retained data. Avoid adding fields to public data classes or a global string-to-Any registry.
 
-**Proposed Kotlin sketch only. Do not copy into a consumer until its resolved artifact and compiled sample expose these symbols.**
+**1.2.0 development sketch. Verify availability in the consumer's resolved artifact first.**
 
 ```kotlin
 private val albums = uiOperation<List<AlbumCard>>()

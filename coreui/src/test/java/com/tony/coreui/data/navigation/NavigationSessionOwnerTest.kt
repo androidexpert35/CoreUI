@@ -4,6 +4,7 @@ import com.tony.coreui.presentation.navigation.NavigationCommand
 import com.tony.coreui.presentation.navigation.NavigationIssue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -24,6 +25,49 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NavigationSessionOwnerTest {
+
+    @Test
+    fun concurrentRouteProducerCannotReviveRetiredManager() = runTest {
+        val owner = NavigationSessionOwner()
+        val old = owner.replaceSession {}
+        val started = CompletableDeferred<Unit>()
+        val retired = CompletableDeferred<Unit>()
+        val writer = launch(Dispatchers.Default) {
+            old.onRouteChanged("before")
+            started.complete(Unit)
+            repeat(1_000) { old.onRouteChanged("race/$it") }
+            retired.await()
+            repeat(100) {
+                old.onRouteChanged("late/$it")
+                assertNull(old.currentRoute.value)
+            }
+        }
+        started.await()
+        val fresh = owner.replaceSession {}
+        fresh.onRouteChanged("fresh")
+        retired.complete(Unit)
+        writer.join()
+        assertNull(old.currentRoute.value)
+        assertEquals("fresh", fresh.currentRoute.value)
+    }
+
+    @Test
+    fun repeatedHostChangesDeliverEachQueuedCommandOnce() = runTest {
+        val owner = NavigationSessionOwner()
+        val manager = owner.replaceSession {}
+        val delivered = mutableListOf<NavigationCommand>()
+        repeat(100) { index ->
+            manager.navigate("detail/$index")
+            val host = launch {
+                manager.collectNavigationCommands(flowOf("home"), delivered::add)
+            }
+            runCurrent()
+            host.cancelAndJoin()
+        }
+        owner.endSession {}
+        assertEquals(List(100) { NavigationCommand.Navigate("detail/$it") }, delivered)
+        assertNull(manager.currentRoute.value)
+    }
 
     @Test
     fun rotationKeepsDetachedCommandsButProcessRecreationStartsEmpty() = runTest {

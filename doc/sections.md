@@ -75,3 +75,5 @@ A database transaction and server idempotency are responsibilities of the host.
 Test rotation before execution, process death after execution but before acknowledgement,
 duplicate replay, stale acknowledgement and account change. A replay can occur.
 Neither a saved UI flag nor a transient flow guarantees exactly-once execution.
+See the [executable contract](../sample/src/test/java/com/tony/coreui/sample/RequiredActionTest.kt)
+for an in-memory stand-in. Verify the persistence layer separately in the host.

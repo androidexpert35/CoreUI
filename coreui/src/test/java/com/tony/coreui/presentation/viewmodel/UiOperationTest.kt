@@ -24,6 +24,25 @@ class UiOperationTest {
         override fun handleEvent(event: Unit) = Unit
     }
 
+    @Test fun burstOfReplacementsPublishesOnlyFinalFilterAndCountsEveryOutcome() = runTest(main) {
+        val outcomes = mutableListOf<UiOperationObserver.Outcome>()
+        val model = Model { event, _ -> outcomes += event }
+        val mapped = mutableListOf<Int>()
+        repeat(100) { index ->
+            model.a.load(
+                fetch = { delay(10); Resource.Success(index) },
+                map = { mapped += it; it.toString() }
+            )
+            runCurrent()
+        }
+        advanceUntilIdle()
+        assertEquals(listOf(99), mapped)
+        assertEquals("99", model.a.state.value.data)
+        assertEquals(99, outcomes.count { it == UiOperationObserver.Outcome.REPLACED })
+        assertEquals(1, outcomes.count { it == UiOperationObserver.Outcome.SUCCESS })
+        assertEquals(100, outcomes.size)
+    }
+
     @Test fun observerDoesNotChangeResultsOrExposePayloads() = runTest(main) {
         val outcomes = mutableListOf<UiOperationObserver.Outcome>()
         val model = Model { event, elapsed ->
