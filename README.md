@@ -148,12 +148,22 @@ fun AlbumsScreen(viewModel: AlbumsViewModel) {
 }
 ```
 
-`launchUiStateUpdate` automatically:
+For a current request with default loading, `launchUiStateUpdate` follows these steps.
 
 1. Moves the state to `LOADING`.
 2. Executes the suspend repository call.
 3. Publishes the mapped UI model and `SUCCESS` when it receives `Resource.Success`.
 4. Maps `Resource.Error` to a `UIError`, attaches retry behavior, and publishes `ERROR`.
+
+On one ViewModel, unkeyed calls keep running, but only the latest can map and
+publish. An older call still reports its fetch outcome through `invokeOnCompletion`.
+Do not use that callback as proof that the screen changed.
+
+Use the same stable key for replaceable reads. The default `LATEST_WINS` policy
+cancels the previous request. Use `SINGLE_FLIGHT` to ignore duplicate submissions
+while that key is busy. Cancelled and ignored requests skip completion.
+Different keys still share one screen. A successful load can clear another
+operation's error, so model independent sections separately when needed.
 
 ## Installation
 

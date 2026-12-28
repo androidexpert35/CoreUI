@@ -317,6 +317,170 @@ class BaseViewModelTest {
         assertFalse(error.toString().contains("private"))
     }
 
+    @Test
+    fun failedValidationApprovalUsesStockTextAndCompletesOnce() = runTest(dispatcher) {
+        val resolver = FakeStringResolver()
+        val mapper = DefaultUiErrorMapper(resolver) { error("private approval failure") }
+        val validation = ResourceError.ValidationError("private input")
+        val stock = DefaultUiErrorMapper(resolver).mapResourceError(validation)
+        assertEquals(stock, mapper.map(validation))
+        val model = TestViewModel(uiErrorMapper = mapper)
+        val outcomes = mutableListOf<Boolean>()
+        val retry = {}
+        model.load(retry = retry, completion = { outcomes += it }) { Resource.Error(validation) }
+        runCurrent()
+        assertEquals(stock.copy(retryAction = retry), model.uiState.value.error)
+        assertEquals(UIStatus.ERROR, model.uiState.value.status)
+        assertEquals(listOf(false), outcomes)
+        assertEquals(listOf(UiDiagnostics.Event.REQUEST_FAILED), model.events)
+    }
+
+    @Test
+    fun throwingMapperPreservesDataAndRetryAndReleasesSingleFlight() = runTest(dispatcher) {
+        var calls = 0
+        val mapper = object : UiErrorMapper {
+            override fun map(errorObject: Any, retryAction: (() -> Unit)?): UIError {
+                calls++
+                error("private mapper failure")
+            }
+
+            override fun mapResourceError(resource: ResourceError?, retryAction: (() -> Unit)?): UIError =
+                map(Unit, retryAction)
+        }
+        val model = TestViewModel(uiErrorMapper = mapper)
+        val outcomes = mutableListOf<Boolean>()
+        val retry = { model.load("save", UiRequestPolicy.SINGLE_FLIGHT) { Resource.Success("saved") } }
+        val failures: List<suspend () -> Resource<String>> = listOf(
+            { Resource.Error() },
+            { error("private fetch failure") }
+        )
+        for (fetch in failures) {
+            model.load { Resource.Success("existing") }
+            runCurrent()
+            model.load("save", UiRequestPolicy.SINGLE_FLIGHT, retry, completion = { outcomes += it }, fetch = fetch)
+            runCurrent()
+            val state = model.uiState.value
+            assertEquals(UIStatus.ERROR, state.status)
+            assertEquals("existing", state.data)
+            assertTrue(state.showErrorDialog)
+            val failure = requireNotNull(state.error)
+            assertEquals(UiErrorCode.UNEXPECTED, failure.type)
+            assertFalse(failure.toString().contains("private"))
+            assertSame(retry, failure.retryAction)
+            failure.retryAction?.invoke()
+            runCurrent()
+            assertEquals("saved", model.uiState.value.data)
+        }
+        assertEquals(2, calls)
+        assertEquals(listOf(false, false), outcomes)
+        assertEquals(List(2) { UiDiagnostics.Event.REQUEST_FAILED }, model.events)
+    }
+
+    @Test
+    fun sharedMapperReportsMissingStringsOnlyToCurrentOwnerAndCanRelocalize() {
+        var unavailable = true
+        val resolver = object : StringResolver by FakeStringResolver() {
+            override fun get(id: Int, vararg formatArgs: Any): String {
+                if (unavailable) error("private resolver failure")
+                return "localized"
+            }
+        }
+        val mapper = DefaultUiErrorMapper(resolver)
+        val first = TestViewModel(resolver, mapper)
+        val second = TestViewModel(resolver, mapper)
+        first.triggerError(Resource.Error())
+        assertTrue(second.events.isEmpty())
+        second.triggerError(IllegalArgumentException())
+        for (model in listOf(first, second)) {
+            assertEquals(listOf(UiDiagnostics.Event.STRING_UNAVAILABLE,
+                UiDiagnostics.Event.STRING_UNAVAILABLE, UiDiagnostics.Event.REQUEST_FAILED), model.events)
+            assertFalse(model.uiState.value.error.toString().contains("private"))
+        }
+        first.refreshErrorStrings()
+        assertEquals(5, first.events.size)
+        unavailable = false
+        first.refreshErrorStrings()
+        assertEquals("localized", first.uiState.value.error?.message)
+        assertEquals("localized", first.uiState.value.error?.title)
+        assertEquals(5, first.events.size)
+    }
+
+    @Test
+    fun oneMissingTranslationKeepsTheOtherAndReportsOncePerLookup() {
+        var missing = R.string.coreui_error_network_title
+        val resolver = object : StringResolver by FakeStringResolver() {
+            override fun get(id: Int, vararg formatArgs: Any): String {
+                if (id == missing) error("private resolver failure")
+                return "translated-$id"
+            }
+        }
+        val model = TestViewModel(resolver)
+        model.triggerError(Resource.Error(ResourceError.NetworkError("private input")))
+        val initial = requireNotNull(model.uiState.value.error)
+        assertEquals("translated-${R.string.coreui_error_network_message}", initial.message)
+        assertEquals("Something went wrong", initial.title)
+        assertEquals(listOf(UiDiagnostics.Event.STRING_UNAVAILABLE, UiDiagnostics.Event.REQUEST_FAILED), model.events)
+
+        model.events.clear()
+        missing = R.string.coreui_error_network_message
+        model.refreshErrorStrings()
+        val refreshed = requireNotNull(model.uiState.value.error)
+        assertEquals("translated-${R.string.coreui_error_network_title}", refreshed.title)
+        assertEquals("The operation could not be completed.", refreshed.message)
+        assertEquals(listOf(UiDiagnostics.Event.STRING_UNAVAILABLE), model.events)
+    }
+
+    @Test
+    fun cancellationDuringApprovalOrResolutionSkipsPublicationAndCompletion() = runTest(dispatcher) {
+        val resolver = object : StringResolver by FakeStringResolver() {
+            override fun get(id: Int, vararg formatArgs: Any): String = throw CancellationException()
+        }
+        for (mapper in listOf(DefaultUiErrorMapper(resolver),
+            DefaultUiErrorMapper(FakeStringResolver()) { throw CancellationException() })) {
+            val model = TestViewModel(uiErrorMapper = mapper)
+            var completed = false
+            model.load(completion = { completed = true }) {
+                Resource.Error(ResourceError.ValidationError("input"))
+            }
+            runCurrent()
+            assertFalse(completed)
+            assertEquals(UIStatus.IDLE, model.uiState.value.status)
+            assertTrue(model.events.isEmpty())
+        }
+    }
+
+    @Test
+    fun olderUnkeyedFailureReportsOutcomeEvenWhenLatestIsCancelled() = runTest(dispatcher) {
+        for (cancel in listOf(false, true)) {
+            val model = TestViewModel()
+            val outcomes = mutableListOf<Boolean>()
+            model.load(completion = { outcomes += it }) { delay(10); Resource.Error() }
+            runCurrent()
+            model.load(completion = { outcomes += it }) {
+                if (cancel) throw CancellationException()
+                Resource.Success("new")
+            }
+            advanceUntilIdle()
+            assertEquals(if (cancel) listOf(false) else listOf(true, false), outcomes)
+            assertEquals(if (cancel) UIStatus.IDLE else UIStatus.SUCCESS, model.uiState.value.status)
+            assertEquals(if (cancel) null else "new", model.uiState.value.data)
+            assertTrue(model.events.isEmpty())
+        }
+    }
+
+    @Test
+    fun distinctKeysStillPublishIntoOneScreenInCompletionOrder() = runTest(dispatcher) {
+        val model = TestViewModel()
+        model.load("a") { delay(10); Resource.Success("A") }
+        model.load("b") { Resource.Error() }
+        runCurrent()
+        assertEquals(UIStatus.ERROR, model.uiState.value.status)
+        advanceUntilIdle()
+        assertEquals(UIStatus.SUCCESS, model.uiState.value.status)
+        assertEquals("A", model.uiState.value.data)
+        assertNull(model.uiState.value.error)
+    }
+
     private class TestViewModel(
         stringResolver: StringResolver = FakeStringResolver(),
         uiErrorMapper: UiErrorMapper = DefaultUiErrorMapper(stringResolver),

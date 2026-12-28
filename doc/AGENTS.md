@@ -343,15 +343,18 @@ This method:
 2. Calls `dataFetchBlock` in `viewModelScope`
 3. On `Resource.Success` → calls `processSuccess` → calls `setSuccessState`
 4. On `Resource.Error` → maps error → calls `setErrorState` (optionally updates data via `updateUiAfterError`)
-5. Reports success or failure once after publishing state. Cancellation and ignored
-   requests skip completion. Unkeyed calls finish but only the latest publishes.
+5. Reports the outcome once after publication for a current request. Cancellation
+   and ignored requests skip completion. Older unkeyed calls finish and report
+   their fetch outcome, but only the latest maps and publishes.
    The overload with `operationKey` supports cancellation of superseded reads
    by default and `UiRequestPolicy.SINGLE_FLIGHT` for repeated submissions.
+   Distinct keys share the same data, loading status and error.
 
 **Typical usage**:
 
 ```kotlin
 fun loadAlbum(id: Long) = launchUiStateUpdate(
+    operationKey = "album-detail",
     retryAction = { loadAlbum(id) },
     dataFetchBlock = { repository.getAlbum(id) },
     processSuccess = { album -> album.toUiModel() }

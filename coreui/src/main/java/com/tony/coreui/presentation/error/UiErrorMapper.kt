@@ -45,14 +45,29 @@ class DefaultUiErrorMapper(
         this.approvedValidationMessage = approvedValidationMessage
     }
 
-    override fun map(errorObject: Any, retryAction: (() -> Unit)?): UIError = when (errorObject) {
+    override fun map(errorObject: Any, retryAction: (() -> Unit)?): UIError =
+        mapWithDiagnostics(errorObject, retryAction, UiDiagnostics.NONE)
+
+    // A mapper can be shared by multiple ViewModels. Never retain their diagnostic sinks.
+    internal fun mapWithDiagnostics(
+        errorObject: Any,
+        retryAction: (() -> Unit)?,
+        diagnostics: UiDiagnostics
+    ): UIError = when (errorObject) {
         is CancellationException -> throw errorObject
-        is ResourceError -> mapResourceError(errorObject, retryAction)
-        is Throwable -> createError(UiErrorCode.UNEXPECTED, retryAction)
-        else -> createError(UiErrorCode.UNKNOWN, retryAction)
+        is ResourceError -> mapResourceWithDiagnostics(errorObject, retryAction, diagnostics)
+        is Throwable -> createError(UiErrorCode.UNEXPECTED, retryAction, diagnostics)
+        else -> createError(UiErrorCode.UNKNOWN, retryAction, diagnostics)
     }
 
-    override fun mapResourceError(resource: ResourceError?, retryAction: (() -> Unit)?): UIError {
+    override fun mapResourceError(resource: ResourceError?, retryAction: (() -> Unit)?): UIError =
+        mapResourceWithDiagnostics(resource, retryAction, UiDiagnostics.NONE)
+
+    internal fun mapResourceWithDiagnostics(
+        resource: ResourceError?,
+        retryAction: (() -> Unit)?,
+        diagnostics: UiDiagnostics
+    ): UIError {
         val code = when (resource) {
             is ResourceError.LogicError -> UiErrorCode.LOGIC
             is ResourceError.ValidationError -> UiErrorCode.VALIDATION
@@ -63,18 +78,25 @@ class DefaultUiErrorMapper(
             else -> UiErrorCode.UNKNOWN
         }
         val approved = if (resource is ResourceError.ValidationError) {
-            approvedValidationMessage?.invoke(resource)?.takeIf { it.isNotBlank() }
+            try {
+                approvedValidationMessage?.invoke(resource)?.takeIf { it.isNotBlank() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         } else null
-        return createError(code, retryAction, approved)
+        return createError(code, retryAction, diagnostics, approved)
     }
 
     private fun createError(
         code: UiErrorCode,
         retryAction: (() -> Unit)?,
+        diagnostics: UiDiagnostics,
         approvedMessage: String? = null
     ): UIError {
-        val title = stringResolver.resolveOrFallback(code.titleId, FALLBACK_TITLE)
-        val message = approvedMessage ?: stringResolver.resolveOrFallback(code.messageId)
+        val title = stringResolver.errorText(code.titleId, FALLBACK_TITLE, diagnostics)
+        val message = approvedMessage ?: stringResolver.errorText(code.messageId, FALLBACK_MESSAGE, diagnostics)
         return UIError(
             title = title,
             message = message,
@@ -92,6 +114,29 @@ class DefaultUiErrorMapper(
 private const val TITLE = "coreui.localizedTitle"
 private const val MESSAGE = "coreui.localizedMessage"
 private const val FALLBACK_TITLE = "Something went wrong"
+private const val FALLBACK_MESSAGE = "The operation could not be completed."
+
+// Do not re-enter a failed mapper or resolver when recovering from a host exception.
+internal fun mappingFailure(retryAction: (() -> Unit)?) = UIError(
+    title = FALLBACK_TITLE,
+    message = FALLBACK_MESSAGE,
+    type = UiErrorCode.UNEXPECTED,
+    retryAction = retryAction,
+    metadata = mapOf(TITLE to FALLBACK_TITLE, MESSAGE to FALLBACK_MESSAGE)
+)
+
+private fun StringResolver.errorText(
+    @StringRes id: Int,
+    fallback: String,
+    diagnostics: UiDiagnostics
+): String = try {
+    get(id)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    diagnostics.reportSafely(UiDiagnostics.Event.STRING_UNAVAILABLE)
+    fallback
+}
 
 internal fun UIError.refreshStrings(resolver: StringResolver, diagnostics: UiDiagnostics): UIError {
     val code = type as? UiErrorCode ?: return this
@@ -99,10 +144,10 @@ internal fun UIError.refreshStrings(resolver: StringResolver, diagnostics: UiDia
     val refreshMessage = metadata[MESSAGE] == message
     if (!refreshTitle && !refreshMessage) return this
     val newTitle = if (refreshTitle) {
-        resolver.resolveOrFallback(code.titleId, FALLBACK_TITLE, diagnostics)
+        resolver.errorText(code.titleId, FALLBACK_TITLE, diagnostics)
     } else title
     val newMessage = if (refreshMessage) {
-        resolver.resolveOrFallback(code.messageId, diagnostics = diagnostics)
+        resolver.errorText(code.messageId, FALLBACK_MESSAGE, diagnostics)
     } else message
     return copy(
         title = newTitle,
@@ -116,7 +161,7 @@ internal fun UIError.refreshStrings(resolver: StringResolver, diagnostics: UiDia
 
 internal fun StringResolver.resolveOrFallback(
     @StringRes id: Int,
-    fallback: String = "The operation could not be completed.",
+    fallback: String = FALLBACK_MESSAGE,
     diagnostics: UiDiagnostics = UiDiagnostics.NONE,
     vararg args: Any
 ): String {

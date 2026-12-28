@@ -10,6 +10,7 @@ import com.tony.coreui.domain.resource.ResourceError
 import com.tony.coreui.presentation.error.DefaultUiErrorMapper
 import com.tony.coreui.presentation.error.UiDiagnostics
 import com.tony.coreui.presentation.error.UiErrorMapper
+import com.tony.coreui.presentation.error.mappingFailure
 import com.tony.coreui.presentation.error.refreshStrings
 import com.tony.coreui.presentation.error.reportSafely
 import com.tony.coreui.presentation.error.resolveOrFallback
@@ -118,10 +119,16 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
         processUiAfterError: ((UIError) -> UI_TYPE?)? = null,
         processUIError: ((UIError) -> UIError)? = null
     ) {
-        val errorUiState = when (errorObject) {
-            is CancellationException -> throw errorObject
-            is Resource.Error -> processErrorResource(errorObject.data, retryAction)
-            else -> mapErrorObject(errorObject, retryAction)
+        val errorUiState = try {
+            when (errorObject) {
+                is CancellationException -> throw errorObject
+                is Resource.Error -> processErrorResource(errorObject.data, retryAction)
+                else -> mapErrorObject(errorObject, retryAction)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            mappingFailure(retryAction)
         }
 
         val processedError = processUIError?.invoke(errorUiState) ?: errorUiState
@@ -139,7 +146,11 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
     protected open fun mapErrorObject(
         errorObject: Any,
         retryAction: (() -> Unit)? = null
-    ): UIError = uiErrorMapper.map(errorObject, retryAction)
+    ): UIError = if (uiErrorMapper is DefaultUiErrorMapper) {
+        uiErrorMapper.mapWithDiagnostics(errorObject, retryAction, diagnostics)
+    } else {
+        uiErrorMapper.map(errorObject, retryAction)
+    }
 
     /**
      * Converts a [ResourceError] into a localized [UIError].
@@ -151,7 +162,11 @@ abstract class BaseViewModel<UI_TYPE, UI_EVENT, UI_EFFECT>(
     protected open fun processErrorResource(
         resource: ResourceError?,
         retryAction: (() -> Unit)? = null
-    ): UIError = uiErrorMapper.mapResourceError(resource, retryAction)
+    ): UIError = if (uiErrorMapper is DefaultUiErrorMapper) {
+        uiErrorMapper.mapResourceWithDiagnostics(resource, retryAction, diagnostics)
+    } else {
+        uiErrorMapper.mapResourceError(resource, retryAction)
+    }
 
     /**
      * Commits the provided [error] to [uiState] using the library defaults for error visibility.

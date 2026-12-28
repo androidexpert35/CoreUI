@@ -1,5 +1,15 @@
 # Changes
 
+## 1.1.1 · Unreleased
+
+- Failed validation message callbacks now fall back to the standard validation
+  message. A failing custom error mapper produces a generic error, preserving
+  retry and the usual completion callback. Cancellation still propagates.
+- The default mapper reports unavailable title and message resources separately
+  to the calling ViewModel during initial mapping and locale refresh.
+- Clarified the existing concurrency contract. Request policies and public
+  signatures are unchanged from 1.1.0.
+
 ## 1.1.0 · 2026-12-27
 
 This section doubles as the migration guide from 1.0.5. Review the behavioral
